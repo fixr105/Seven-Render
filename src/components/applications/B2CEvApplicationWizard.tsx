@@ -88,6 +88,8 @@ import {
   isDoFulfilled,
   isDoRequested,
   POST_DO_LOCKED_STAGE_IDS,
+  mayOpenLockedApplication,
+  shouldReenterUnfinishedEngine,
 } from '../../lib/b2cEvDoRequest';
 import { getDoRequestBlockers } from '../../lib/b2cEvDoRequestGate';
 import { PostSubmitEngineFlow } from './PostSubmitEngineFlow';
@@ -98,7 +100,7 @@ import {
 } from '../../lib/postSubmitEngine/ntcBankStatementGate';
 import { writeApplicationRejectedOnCreditFail } from '../../lib/postSubmitEngine/rejectOnCreditFail';
 import { decideQualifyAdvance } from '../../lib/postSubmitEngine/qualifyPassGate';
-import { buildResumeSession, wizardUrlMayApply } from '../../lib/postSubmitEngine/resolveResumePhase';
+import { buildResumeSession, enginePhaseForResume, wizardUrlMayApply } from '../../lib/postSubmitEngine/resolveResumePhase';
 import { interpretQualifyResult } from '../../lib/postSubmitEngine/qualifyResult';
 import {
   decideSection1LenderOutcome,
@@ -462,6 +464,7 @@ export const B2CEvApplicationWizard: React.FC = () => {
   useEffect(() => {
     if (!wizardStageQueryPinned) return;
     if (!wizardUrlMayApply(formState.form_data)) return;
+    if (shouldReenterUnfinishedEngine(formState.form_data)) return;
     setPostSubmitSession(null);
   }, [wizardStageQueryPinned, formState.form_data]);
 
@@ -906,10 +909,6 @@ export const B2CEvApplicationWizard: React.FC = () => {
           throw new Error(response.error || 'Draft not found');
         }
         const app = response.data;
-        const statusKey = resolveApplicationStatus(app.status || app.Status || '');
-        if (!isClientEditableApplication(statusKey)) {
-          throw new Error('Only draft applications can be edited here');
-        }
         let parsedFormData: Record<string, unknown> = {};
         const rawForm = app.formData ?? (app as unknown as Record<string, unknown>).form_data;
         if (rawForm != null) {
@@ -918,6 +917,13 @@ export const B2CEvApplicationWizard: React.FC = () => {
           } else if (typeof rawForm === 'object' && !Array.isArray(rawForm)) {
             parsedFormData = rawForm as Record<string, unknown>;
           }
+        }
+        const statusKey = resolveApplicationStatus(app.status || app.Status || '');
+        if (
+          !isClientEditableApplication(statusKey) &&
+          !mayOpenLockedApplication(false, parsedFormData)
+        ) {
+          throw new Error('Only draft applications can be edited here');
         }
         const appRecord = app as unknown as Record<string, unknown>;
         const productIdFromLoanProductObject =
@@ -992,9 +998,23 @@ export const B2CEvApplicationWizard: React.FC = () => {
         };
         formStateRef.current = nextFormState;
         setFormState(nextFormState);
-        const resumed = buildResumeSession(nextFormState.form_data, canonicalDraftId);
-        if (resumed && !wizardUrlMayApply(nextFormState.form_data)) {
-          setPostSubmitSession(resumed);
+        const engineFileId = String(nextFormState.form_data['_meta.fileId'] || '').trim();
+        if (
+          mayOpenLockedApplication(isClientEditableApplication(statusKey), nextFormState.form_data) &&
+          engineFileId
+        ) {
+          const resumedPhase = enginePhaseForResume(nextFormState.form_data);
+          setPostSubmitSession({
+            fileId: engineFileId,
+            recordId: canonicalDraftId,
+            formData: nextFormState.form_data,
+            resumePhase: resumedPhase && resumedPhase !== 'qualify' ? resumedPhase : undefined,
+          });
+        } else {
+          const resumed = buildResumeSession(nextFormState.form_data, canonicalDraftId);
+          if (resumed && !wizardUrlMayApply(nextFormState.form_data)) {
+            setPostSubmitSession(resumed);
+          }
         }
         if (!wizardUrlMayApply(nextFormState.form_data)) clearStaleWizardJump();
         const flushKey = String(
@@ -1405,6 +1425,16 @@ export const B2CEvApplicationWizard: React.FC = () => {
     // KYC step 6 uses docs+VKYC enable rules only — do not wait on geo/compliance DO gates.
     if (fromKyc) {
       if (isDoRequested(currentFormData)) {
+        const existingFileId = String(currentFormData['_meta.fileId'] || '').trim();
+        const existingRecordId = String(editingDraftIdRef.current || '').trim();
+        if (existingFileId && existingRecordId && shouldReenterUnfinishedEngine(currentFormData)) {
+          setPostSubmitSession({
+            fileId: existingFileId,
+            recordId: existingRecordId,
+            formData: currentFormData,
+          });
+          return true;
+        }
         setStepAdvanceMessage('DO request already sent to KAM');
         return false;
       }

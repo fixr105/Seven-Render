@@ -8,6 +8,8 @@ import {
   isDoFulfilled,
   isDoRequested,
   isLoanPackSigned,
+  mayOpenLockedApplication,
+  shouldReenterUnfinishedEngine,
 } from '../b2cEvDoRequest';
 
 describe('b2cEvDoRequest', () => {
@@ -78,6 +80,46 @@ describe('b2cEvDoRequest', () => {
         '_meta.esign.stage': 'signed',
       })
     ).toBe('Ready for delivery.');
+  });
+
+  it('reopens an unfinished engine after a refresh instead of sending a second DO', () => {
+    const started = {
+      '_meta.doRequest.requestedAt': '2026-11-29T11:20:11.369Z',
+      '_meta.postSubmitFlags': { flowStarted: true, qualifyFired: true },
+    };
+    expect(shouldReenterUnfinishedEngine({})).toBe(false);
+    expect(shouldReenterUnfinishedEngine({ '_meta.doRequest.requestedAt': '2026-11-29T11:20:11.369Z' })).toBe(
+      false
+    );
+    expect(shouldReenterUnfinishedEngine(started)).toBe(true);
+    expect(
+      shouldReenterUnfinishedEngine({
+        ...started,
+        '_meta.signing.sentAt': '2026-11-29T12:00:00.000Z',
+      })
+    ).toBe(false);
+    expect(
+      shouldReenterUnfinishedEngine({
+        ...started,
+        '_meta.esign.stage': 'signed',
+      })
+    ).toBe(false);
+  });
+
+  it('opens a submitted file only while its engine has not finished signing', () => {
+    const started = {
+      '_meta.doRequest.requestedAt': '2026-11-29T11:20:11.369Z',
+      '_meta.postSubmitFlags': { flowStarted: true, qualifyFired: true },
+    };
+    expect(mayOpenLockedApplication(true, started)).toBe(false);
+    expect(mayOpenLockedApplication(false, started)).toBe(true);
+    expect(mayOpenLockedApplication(false, {})).toBe(false);
+    expect(
+      mayOpenLockedApplication(false, {
+        ...started,
+        '_meta.signing.sentAt': '2026-11-29T12:00:00.000Z',
+      })
+    ).toBe(false);
   });
 
   it('builds DO request message for KAM', () => {
