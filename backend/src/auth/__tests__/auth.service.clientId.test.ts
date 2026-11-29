@@ -31,7 +31,7 @@ describe('login clientId from account client_ID', () => {
   });
 
   it('uses the account client_ID when the Clients table does not contain the row', async () => {
-    const password = await bcrypt.hash('pass@123', 4);
+    const password = await bcrypt.hash('client-id-fixture', 4);
     mockN8n.getUserAccounts.mockResolvedValue([
       {
         id: 'recUser',
@@ -44,7 +44,7 @@ describe('login clientId from account client_ID', () => {
     ] as never);
     mockN8n.fetchTable.mockResolvedValue([] as never);
 
-    const user = await authService.validateCredentials('dealer@example.com', 'pass@123');
+    const user = await authService.validateCredentials('dealer@example.com', 'client-id-fixture');
 
     expect(user?.clientId).toBe('USER-backfilled');
   });
