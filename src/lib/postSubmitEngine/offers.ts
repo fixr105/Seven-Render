@@ -164,6 +164,17 @@ export function buildOffers(
   return { ok: true, offers: [value, standard] };
 }
 
+/** Frozen loan figures already saved on the file. Used only when BRE pricing is unavailable. */
+export function frozenLoanPricing(formData: Record<string, unknown>): OfferPricing | null {
+  const rate = readNum(formData['loan.interestRate']);
+  const pctRaw = formData['loan.processingFeePct'];
+  const percentRaw = formData['loan.processingFeePercent'];
+  const feeSource = pctRaw != null && String(pctRaw).trim() !== '' ? pctRaw : percentRaw;
+  const pf = readNum(feeSource);
+  if (!(rate > 0) || !(pf > 0)) return null;
+  return { roi_pct: rate, pf_pct: pf };
+}
+
 export function readFrozenLoanFromFormData(formData: Record<string, unknown>): FrozenLoanValues {
   return {
     amount: readNum(formData['loan.amount']),

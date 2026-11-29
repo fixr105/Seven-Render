@@ -12,6 +12,15 @@ import { AuthUser } from '../../types/auth.js';
 import { ClientProductEntitlementCode } from '../../services/entitlements/clientProducts.service.js';
 import { invalidateRbacRequestCache } from '../../services/rbac/rbacFilter.service.js';
 
+jest.mock('../../utils/logger.js', () => ({
+  defaultLogger: {
+    info: jest.fn(),
+    warn: jest.fn(),
+    error: jest.fn(),
+    debug: jest.fn(),
+  },
+}));
+
 type StoreRecord = Record<string, unknown> & { id: string };
 
 const kamUserRecordId = 'recKAM001';
@@ -355,5 +364,23 @@ describe('KAM onboarding routes', () => {
     expect(patchRes.statusCode).toBe(200);
     const stored = clientsStore.find((c) => c.id === clientId);
     expect(stored?.['Enabled Modules']).toBe('M1, M2, M3');
+  });
+
+  it('stores client_ID and a trimmed username on a new dealer account', async () => {
+    const req = kamRequest({
+      name: 'Spaced Dealer',
+      email: '  spaced@onboard.test  ',
+      phone: '9876543210',
+      commissionRate: '1.5',
+    });
+    const res = createMockResponse();
+
+    await kamController.createClient(req, res);
+
+    expect(res.statusCode).toBe(200);
+    const userPayload = mockPostUserAccount.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(userPayload.Username).toBe('spaced@onboard.test');
+    expect(userPayload.client_ID).toBe(userPayload.id);
+    expect(String(userPayload.client_ID)).toMatch(/^USER-/);
   });
 });

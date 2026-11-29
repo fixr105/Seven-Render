@@ -15,6 +15,7 @@ export interface UserAccount {
   'Associated Profile'?: string;
   'Last Login'?: string;
   'Account Status': AccountStatus;
+  client_ID?: string;
 }
 
 // Client (DSA Partner) - stored in User Accounts with Role=client

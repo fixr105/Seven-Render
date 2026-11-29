@@ -96,6 +96,7 @@ export class AuthController {
         Role: account.Role,
         'Associated Profile': account['Associated Profile'],
         'Account Status': account['Account Status'] ?? 'Active',
+        ...(account.client_ID ? { client_ID: account.client_ID } : {}),
       });
       res.clearCookie(authConfig.cookieName, { path: '/' });
       res.json({ success: true, message: 'Password updated. You can log in with your new password.' });
@@ -138,6 +139,7 @@ export class AuthController {
             'Associated Profile': userAccount['Associated Profile'],
             'Account Status': userAccount['Account Status'] ?? 'Active',
             'Last Login': new Date().toISOString(),
+            ...(userAccount.client_ID ? { client_ID: userAccount.client_ID } : {}),
           }, {
             strictWriteAck: true,
             operationName: 'last login update',
@@ -206,6 +208,7 @@ export class AuthController {
             'Associated Profile': userAccount['Associated Profile'],
             'Account Status': userAccount['Account Status'] ?? 'Active',
             'Last Login': new Date().toISOString(),
+            ...(userAccount.client_ID ? { client_ID: userAccount.client_ID } : {}),
           }, {
             strictWriteAck: true,
             operationName: 'last login update',

@@ -6,6 +6,7 @@
 import {
   airtableGet,
   ENGINE_BASE_ID,
+  readAirtableField,
   type AirtableFlatRecord,
 } from '../services/engineClient';
 
@@ -226,18 +227,26 @@ export async function getPricing(
       base_id: baseId,
       table: 'Bureau Cache',
       filter_formula: `{pan} = '${panUpper.replace(/'/g, "\\'")}'`,
-      max: 1,
+      max: 50,
     });
   } catch {
     return { unavailable: true, message: PRICING_UNAVAILABLE_MESSAGE };
   }
 
-  const cacheRow = cacheRes.records?.[0];
+  const cacheRows = cacheRes.records || [];
+  const panOf = (row: AirtableFlatRecord) =>
+    String(readAirtableField(row, 'pan') ?? '').trim().toUpperCase();
+  const rowsWithPan = cacheRows.filter((row) => panOf(row));
+  const cacheRow = rowsWithPan.length
+    ? cacheRows.find((row) => panOf(row) === panUpper)
+    : cacheRows.length === 1
+      ? cacheRows[0]
+      : undefined;
   if (!cacheRow) {
     return { unavailable: true, message: PRICING_UNAVAILABLE_MESSAGE };
   }
 
-  const parsed = parseResultJson(cacheRow.result_json);
+  const parsed = parseResultJson(readAirtableField(cacheRow, 'result_json'));
   if (!parsed) {
     return { unavailable: true, message: PRICING_UNAVAILABLE_MESSAGE };
   }

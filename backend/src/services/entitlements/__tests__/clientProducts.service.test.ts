@@ -90,6 +90,17 @@ describe('resolveClientRecord', () => {
     expect(result.clientId).toBe('CL003');
   });
 
+  it('keeps a known clientId when the Clients fetch does not include that row', async () => {
+    mockN8nClient.fetchTable.mockResolvedValue([] as never);
+
+    const result = await resolveClientRecord({
+      ...clientUser,
+      clientId: 'USER-backfilled',
+    } as any);
+
+    expect(result).toEqual({ clientId: 'USER-backfilled', clientRecord: {} });
+  });
+
   it('throws CLIENT_NOT_LINKED when no client record can be resolved', async () => {
     mockN8nClient.fetchTable.mockResolvedValue([] as never);
 

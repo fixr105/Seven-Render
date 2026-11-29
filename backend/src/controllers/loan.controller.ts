@@ -244,7 +244,7 @@ export class LoanController {
         res.json({
           success: true,
           data: {
-            loanApplicationId: result.applicationId,
+            loanApplicationId: result.fileId,
             fileId: result.fileId,
             status: result.status,
             warnings: validationWarnings,
@@ -336,7 +336,7 @@ export class LoanController {
       // Returns ParsedRecord[] with clean field names (fields directly on object, not in 'fields' property)
       console.log(`[listApplications] Fetching tables useCache=${useCache}...`);
       const results = await Promise.allSettled([
-        n8nClient.fetchTable('Loan Application', useCache),
+        n8nClient.fetchTable('Loan Application', useCache, undefined, 20_000),
         n8nClient.fetchTable('Clients', useCache),
         n8nClient.fetchTable('Loan Products', useCache),
       ]);
@@ -1096,7 +1096,7 @@ export class LoanController {
       const { id } = req.params;
       
       // Step 1: Fetch latest application snapshot for detail/status actions
-      const applications = await n8nClient.fetchTable('Loan Application');
+      const applications = await n8nClient.fetchTable('Loan Application', true, undefined, 20_000);
 
       const application = findLoanApplicationByParamId(applications, id);
 
@@ -1128,9 +1128,14 @@ export class LoanController {
         return;
       }
 
-      // Step 4: Only fetch audit logs if we found the application and have access
-      // Filter to only logs for this specific file ID to minimize data transfer
-      const auditLogs = await n8nClient.fetchTable('File Auditing Log');
+      // Step 4: Audit history is a companion read. A slow File Auditing Log
+      // webhook must not hide a loan file the caller is already allowed to see.
+      let auditLogs: Awaited<ReturnType<typeof n8nClient.fetchTable>> = [];
+      try {
+        auditLogs = await n8nClient.fetchTable('File Auditing Log', true, undefined, 20_000);
+      } catch (auditError) {
+        console.warn('[getApplication] Audit log unavailable:', auditError);
+      }
       const fileAuditLog = auditLogs
         .filter((log) => log.File === application!['File ID'])
         .map((log) => ({
@@ -1281,7 +1286,7 @@ export class LoanController {
       >;
       const metadataOnlyPatch = isB2cMetadataOnlyFormPatch(incomingFormData);
       // Fetch only Loan Application table (bypass cache — must see freshly created drafts)
-      const applications = await n8nClient.fetchTable('Loan Application');
+      const applications = await n8nClient.fetchTable('Loan Application', true, undefined, 20_000);
       const application = findLoanApplicationByParamId(applications, id);
       const appClient = application?.Client || application?.['Client'];
 
@@ -1462,7 +1467,7 @@ export class LoanController {
         requestedLoanAmount,
       } = req.body ?? {};
       // One cached GET for ownership — avoid force-refresh to cut n8n executions.
-      const applications = await n8nClient.fetchTable('Loan Application', true);
+      const applications = await n8nClient.fetchTable('Loan Application', true, undefined, 20_000);
       const application = findLoanApplicationByParamId(applications, id);
       const appClient = application?.Client || application?.['Client'];
 

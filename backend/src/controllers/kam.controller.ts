@@ -91,12 +91,19 @@ export class KAMController {
 
       // Cache by default; bypass only on explicit Refresh (?forceRefresh=true)
       const useCache = req.query.forceRefresh !== 'true';
-      const [clients, allApplications, allLedgerEntries, allAuditLogs] = await Promise.all([
-        n8nClient.fetchTable('Clients', useCache),
-        n8nClient.fetchTable('Loan Application', useCache),
-        n8nClient.fetchTable('Commission Ledger', useCache),
-        n8nClient.fetchTable('File Auditing Log', useCache),
+      const [clientsResult, applicationsResult, ledgerResult, auditResult] = await Promise.allSettled([
+        n8nClient.fetchTable('Clients', useCache, undefined, 20_000),
+        n8nClient.fetchTable('Loan Application', useCache, undefined, 20_000),
+        n8nClient.fetchTable('Commission Ledger', useCache, undefined, 20_000),
+        n8nClient.fetchTable('File Auditing Log', useCache, undefined, 20_000),
       ]);
+      if (applicationsResult.status === 'rejected') {
+        throw applicationsResult.reason;
+      }
+      const clients = clientsResult.status === 'fulfilled' ? clientsResult.value : [];
+      const allApplications = applicationsResult.value;
+      const allLedgerEntries = ledgerResult.status === 'fulfilled' ? ledgerResult.value : [];
+      const allAuditLogs = auditResult.status === 'fulfilled' ? auditResult.value : [];
 
       const applications = await rbacFilterService.filterLoanApplications(allApplications, req.user!);
       const ledgerEntries = await rbacFilterService.filterCommissionLedger(allLedgerEntries, req.user!);
@@ -416,7 +423,7 @@ export class KAMController {
       }
 
       const loanApplications = deduplicateApplicationsByFileId(
-        await n8nClient.fetchTable('Loan Application', !bypassCache)
+        await n8nClient.fetchTable('Loan Application', !bypassCache, undefined, 20_000)
       );
 
       // Transform to API response format (resolve Assigned KAM ID to name for display)
@@ -474,7 +481,8 @@ export class KAMController {
    */
   async createClient(req: Request, res: Response): Promise<void> {
     try {
-      const { name, contactPerson, email, phone, kamId, enabledModules, commissionRate } = req.body;
+      const { name, contactPerson, email: rawEmail, phone, kamId, enabledModules, commissionRate } = req.body;
+      const email = String(rawEmail || '').trim();
 
       // Validate required fields
       if (!name || !email) {
@@ -621,11 +629,12 @@ export class KAMController {
         
         const userAccountData = {
           id: userAccountId,
-          Username: email,
+          Username: email.trim(),
           Password: hashedPassword, // Hashed password
           Role: 'client',
           'Associated Profile': name,
           'Account Status': 'Active',
+          client_ID: clientId,
         };
 
         console.log('[createClient] Creating user account:', userAccountId);
@@ -1157,7 +1166,7 @@ export class KAMController {
   async listApplications(req: Request, res: Response): Promise<void> {
     try {
       const { status, clientId } = req.query;
-      let allApplications = await n8nClient.fetchTable('Loan Application');
+      let allApplications = await n8nClient.fetchTable('Loan Application', true, undefined, 20_000);
       allApplications = deduplicateApplicationsByFileId(allApplications);
 
       const { rbacFilterService } = await import('../services/rbac/rbacFilter.service.js');

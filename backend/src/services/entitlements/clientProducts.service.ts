@@ -163,6 +163,9 @@ export async function resolveClientRecord(user: AuthUser): Promise<{
 
   const clientId = matchingClient ? extractClientId(matchingClient) : null;
   if (!matchingClient || !clientId) {
+    if (jwtClientId) {
+      return { clientId: jwtClientId, clientRecord: {} };
+    }
     throw new ClientProductEntitlementError(
       'Client account not linked. Your login email must match the Contact Email/Phone on a Clients record, or you need to re-login after your account is linked.',
       401,

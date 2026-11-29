@@ -25,10 +25,15 @@ export class CreditController {
     try {
       // Cache by default; bypass only on explicit Refresh (?forceRefresh=true)
       const useCache = req.query.forceRefresh !== 'true';
-      const [applications, auditLogs] = await Promise.all([
-        n8nClient.fetchTable('Loan Application', useCache),
-        n8nClient.fetchTable('File Auditing Log', useCache),
+      const [applicationsResult, auditLogsResult] = await Promise.allSettled([
+        n8nClient.fetchTable('Loan Application', useCache, undefined, 20_000),
+        n8nClient.fetchTable('File Auditing Log', useCache, undefined, 20_000),
       ]);
+      if (applicationsResult.status === 'rejected') {
+        throw applicationsResult.reason;
+      }
+      const applications = applicationsResult.value;
+      const auditLogs = auditLogsResult.status === 'fulfilled' ? auditLogsResult.value : [];
 
       // Files by stage
       const filesByStage = {
@@ -108,7 +113,7 @@ export class CreditController {
    */
   async getSlaPastDue(req: Request, res: Response): Promise<void> {
     try {
-      const applications = await n8nClient.fetchTable('Loan Application');
+      const applications = await n8nClient.fetchTable('Loan Application', true, undefined, 20_000);
       const sentToNbfc = applications.filter((app: any) => app.Status === LoanStatus.SENT_TO_NBFC);
       const now = Date.now();
       const slaMs = SLA_SENT_TO_NBFC_DAYS * 24 * 60 * 60 * 1000;
@@ -169,7 +174,7 @@ export class CreditController {
       // Fetch only Loan Application table
       // Records are automatically parsed by fetchTable() using N8nResponseParser
       // Returns ParsedRecord[] with clean field names (fields directly on object, not in 'fields' property)
-      let applications = await n8nClient.fetchTable('Loan Application');
+      let applications = await n8nClient.fetchTable('Loan Application', true, undefined, 20_000);
       applications = deduplicateApplicationsByFileId(applications);
 
       // Apply filters

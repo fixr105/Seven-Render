@@ -10,6 +10,29 @@ export function isDoRequested(formData: Record<string, unknown>): boolean {
   return Boolean(readString(formData['_meta.doRequest.requestedAt']));
 }
 
+/**
+ * A refresh during eligibility leaves the DO request saved and the engine
+ * only in memory. Reopening that file should continue the engine, not send
+ * a second DO query.
+ */
+export function shouldReenterUnfinishedEngine(formData: Record<string, unknown>): boolean {
+  if (!isDoRequested(formData)) return false;
+  if (readString(formData['_meta.signing.sentAt'])) return false;
+  if (readString(formData['_meta.esign.stage']) === 'signed') return false;
+  const flags = formData['_meta.postSubmitFlags'];
+  if (!flags || typeof flags !== 'object' || Array.isArray(flags)) return false;
+  const record = flags as Record<string, unknown>;
+  return record.flowStarted === true || record.qualifyFired === true;
+}
+
+/** A locked file stays closed, unless the post-submit engine was interrupted. */
+export function mayOpenLockedApplication(
+  editable: boolean,
+  formData: Record<string, unknown>
+): boolean {
+  return !editable && shouldReenterUnfinishedEngine(formData);
+}
+
 export function isDoFulfilled(formData: Record<string, unknown>): boolean {
   if (readString(formData['_meta.doRequest.fulfilledAt'])) return true;
   return readString(formData['_meta.doRequest.status']) === 'approved';

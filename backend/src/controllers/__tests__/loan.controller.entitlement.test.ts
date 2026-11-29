@@ -89,7 +89,7 @@ describe('LoanController.createApplication entitlement', () => {
     expect(mockResponse.json).toHaveBeenCalledWith(
       expect.objectContaining({
         success: true,
-        data: expect.objectContaining({ loanApplicationId: 'APP-1', fileId: 'SF001' }),
+        data: expect.objectContaining({ loanApplicationId: 'SF001', fileId: 'SF001' }),
       })
     );
   });
