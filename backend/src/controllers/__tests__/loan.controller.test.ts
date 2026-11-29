@@ -128,7 +128,7 @@ describe('LoanController - P0 Tests', () => {
 
       await controller.listApplications(mockRequest as Request, mockResponse as Response);
 
-      expect(mockN8nClientInstance.fetchTable).toHaveBeenCalledWith('Loan Application', true);
+      expect(mockN8nClientInstance.fetchTable).toHaveBeenCalledWith('Loan Application', true, undefined, 20_000);
       expect(mockResponse.json).toHaveBeenCalledWith(expect.objectContaining({ success: true }));
 
       const responseCall = (mockResponse.json as jest.Mock).mock.calls[0][0] as {
@@ -166,7 +166,7 @@ describe('LoanController - P0 Tests', () => {
 
       await controller.listApplications(mockRequest as Request, mockResponse as Response);
 
-      expect(mockN8nClientInstance.fetchTable).toHaveBeenCalledWith('Loan Application', true);
+      expect(mockN8nClientInstance.fetchTable).toHaveBeenCalledWith('Loan Application', true, undefined, 20_000);
       expect(mockResponse.json).toHaveBeenCalledWith(expect.objectContaining({ success: true }));
       
       const responseCall = (mockResponse.json as jest.Mock).mock.calls[0][0] as {
@@ -201,7 +201,7 @@ describe('LoanController - P0 Tests', () => {
 
       await controller.listApplications(mockRequest as Request, mockResponse as Response);
 
-      expect(mockN8nClientInstance.fetchTable).toHaveBeenCalledWith('Loan Application', false);
+      expect(mockN8nClientInstance.fetchTable).toHaveBeenCalledWith('Loan Application', false, undefined, 20_000);
       expect(mockN8nClientInstance.fetchTable).toHaveBeenCalledWith('Clients', false);
       expect(mockN8nClientInstance.fetchTable).toHaveBeenCalledWith('Loan Products', false);
       expect(mockResponse.json).toHaveBeenCalledWith(expect.objectContaining({ success: true }));
@@ -557,8 +557,13 @@ describe('LoanController - P0 Tests', () => {
 
       await controller.updateApplicationForm(mockRequest as Request, mockResponse as Response);
 
-      // Default cache (omit useCache → true); no hard-coded false
-      expect(mockN8nClientInstance.fetchTable).toHaveBeenCalledWith('Loan Application');
+      // Cached loan read with the dashboard/list timeout
+      expect(mockN8nClientInstance.fetchTable).toHaveBeenCalledWith(
+        'Loan Application',
+        true,
+        undefined,
+        20_000
+      );
     });
 
     it('returns 400 when application is not in an editable status', async () => {

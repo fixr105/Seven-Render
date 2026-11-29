@@ -1128,9 +1128,14 @@ export class LoanController {
         return;
       }
 
-      // Step 4: Only fetch audit logs if we found the application and have access
-      // Filter to only logs for this specific file ID to minimize data transfer
-      const auditLogs = await n8nClient.fetchTable('File Auditing Log');
+      // Step 4: Audit history is a companion read. A slow File Auditing Log
+      // webhook must not hide a loan file the caller is already allowed to see.
+      let auditLogs: Awaited<ReturnType<typeof n8nClient.fetchTable>> = [];
+      try {
+        auditLogs = await n8nClient.fetchTable('File Auditing Log', true, undefined, 20_000);
+      } catch (auditError) {
+        console.warn('[getApplication] Audit log unavailable:', auditError);
+      }
       const fileAuditLog = auditLogs
         .filter((log) => log.File === application!['File ID'])
         .map((log) => ({

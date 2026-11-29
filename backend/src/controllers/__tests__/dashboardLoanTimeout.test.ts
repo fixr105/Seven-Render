@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { Request, Response } from 'express';
 import { CreditController } from '../credit.controller.js';
 import { KAMController } from '../kam.controller.js';
+import { LoanController } from '../loan.controller.js';
 import { n8nClient } from '../../services/airtable/n8nClient.js';
 
 jest.mock('../../services/airtable/n8nClient.js', () => ({
@@ -100,5 +101,28 @@ describe('dashboard and list loan fetches', () => {
     for (const call of loanCalls) {
       expect(call[3]).toBe(20_000);
     }
+  });
+
+  it('opens a loan file when the audit log times out', async () => {
+    fetchTable.mockImplementation(async (table: unknown) => {
+      if (table === 'File Auditing Log') {
+        throw Object.assign(new Error('Upstream slow, retry'), { name: 'UpstreamTimeoutError' });
+      }
+      if (table === 'Loan Application') {
+        return [{ id: 'rec1', 'File ID': 'SF1', Client: 'USER-1', Status: 'draft' }];
+      }
+      return [];
+    });
+    const loans = new LoanController();
+    const res = response() as Response & { body?: { success?: boolean; data?: { fileId?: string } } };
+    await loans.getApplication(
+      {
+        params: { id: 'SF1' },
+        user: { role: 'client', clientId: 'USER-1', email: 'dealer@example.com', id: 'rec-user' },
+      } as unknown as Request,
+      res
+    );
+    expect(res.body?.success).toBe(true);
+    expect(res.body?.data?.fileId).toBe('SF1');
   });
 });
