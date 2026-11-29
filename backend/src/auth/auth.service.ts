@@ -81,7 +81,7 @@ export class AuthService {
       email,
       role,
       name,
-      clientId: null,
+      clientId: String(account.client_ID || '').trim() || null,
       kamId: null,
       nbfcId: null,
       creditTeamId: null,

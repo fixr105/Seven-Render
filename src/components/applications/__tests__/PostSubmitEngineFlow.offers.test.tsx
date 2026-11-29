@@ -177,4 +177,41 @@ describe('PostSubmitEngineFlow local buildOffers + BRE pricing', () => {
     });
     expect(screen.queryByText('Seven Fincorp — Value')).not.toBeInTheDocument();
   });
+
+  it('unavailable pricing continues from a positive frozen rate and fee', async () => {
+    vi.mocked(lenderBrePricing.getPricing).mockResolvedValue({
+      unavailable: true,
+      message: 'Pricing is not available for this application. Contact support.',
+    });
+    renderOffersFlow({
+      ...FROZEN_FORM,
+      'loan.interestRate': '28',
+      'loan.processingFeePct': '6',
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('28% p.a.')).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId('post-submit-offers-error')).not.toBeInTheDocument();
+  });
+
+  it('not-eligible pricing still rejects when a frozen rate is present', async () => {
+    vi.mocked(lenderBrePricing.getPricing).mockResolvedValue({
+      rule_id: 1,
+      nbfc_partner: 'Fintree',
+      roi_pct: 0,
+      pf_pct: 0,
+      eligible: false,
+    });
+    renderOffersFlow({
+      ...FROZEN_FORM,
+      'loan.interestRate': '28',
+      'loan.processingFeePct': '6',
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText(/not eligible with the lender/i)).toBeInTheDocument();
+    });
+    expect(screen.queryByText('Seven Fincorp — Value')).not.toBeInTheDocument();
+  });
 });

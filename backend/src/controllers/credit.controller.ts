@@ -26,7 +26,7 @@ export class CreditController {
       // Cache by default; bypass only on explicit Refresh (?forceRefresh=true)
       const useCache = req.query.forceRefresh !== 'true';
       const [applications, auditLogs] = await Promise.all([
-        n8nClient.fetchTable('Loan Application', useCache),
+        n8nClient.fetchTable('Loan Application', useCache, undefined, 20_000),
         n8nClient.fetchTable('File Auditing Log', useCache),
       ]);
 

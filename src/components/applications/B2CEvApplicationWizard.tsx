@@ -19,6 +19,7 @@ import { useNavigation } from '../../hooks/useNavigation';
 import { useSidebarItems } from '../../hooks/useSidebarItems';
 import { apiService, type ClientKycDealerProfile } from '../../services/api';
 import { isClientEditableApplication, resolveApplicationStatus } from '../../lib/statusUtils';
+import { preferCreatedFileId } from '../../lib/applicationDraftId';
 import {
   buildWizardResumeSearchParams,
   patchWizardStepMeta,
@@ -1169,7 +1170,7 @@ export const B2CEvApplicationWizard: React.FC = () => {
           throw new Error(createRes.error || 'Failed to create draft');
         }
 
-        draftId = createRes.data?.loanApplicationId || createRes.data?.fileId || null;
+        draftId = preferCreatedFileId(createRes.data);
         if (!draftId) {
           throw new Error('Draft ID missing after create');
         }
@@ -2221,11 +2222,11 @@ export const B2CEvApplicationWizard: React.FC = () => {
             }
             throw new Error(createRes.error || 'Failed to submit application');
           }
-          draftId = createRes.data?.loanApplicationId || createRes.data?.fileId || null;
+          draftId = preferCreatedFileId(createRes.data);
           if (!draftId) throw new Error('Application ID missing after submit');
           setEditingDraftId(draftId);
           const createdFileId = String(createRes.data?.fileId || draftId);
-          const createdRecordId = String(createRes.data?.loanApplicationId || draftId);
+          const createdRecordId = String(createRes.data?.fileId || draftId);
           // Do not pass qualifyResult — post-submit always re-calls /engine/qualify for fresh BRE.
           setPostSubmitSession({
             fileId: createdFileId,

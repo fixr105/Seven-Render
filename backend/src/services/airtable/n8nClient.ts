@@ -434,13 +434,19 @@ export class N8nClient {
         // Always log successful webhook fetches
         console.log(`✅ [WEBHOOK SUCCESS] Fetched and parsed ${records.length} records from ${tableName} webhook`);
 
-        // Always write-through so forceRefresh (useCache=false) still populates cache for later hits.
-        // useCache only gates whether we read from cache above.
-        cacheService.set(cacheKey, records);
+        // Never freeze an empty or timed-out read. A later miss can still serve getStale.
+        if (records.length > 0) {
+          cacheService.set(cacheKey, records, cacheTTL);
+        }
 
         return records;
       } catch (fetchError: any) {
         clearTimeout(timeoutId);
+        const stale = cacheService.getStale<ParsedRecord[]>(cacheKey);
+        if (stale && stale.length > 0) {
+          console.error(`⏱️ [fetchTable] Serving stale ${tableName} cache (${stale.length} records)`);
+          return stale;
+        }
         if (fetchError.name === 'AbortError') {
           console.error(`⏱️ [fetchTable] Webhook timeout for ${tableName} after ${effectiveTimeoutMs}ms`);
           console.error(`⏱️ [fetchTable] Webhook URL: ${url}`);
@@ -448,11 +454,14 @@ export class N8nClient {
         }
         console.error(`❌ [fetchTable] Fetch error for ${tableName}:`, fetchError.message);
         console.error(`❌ [fetchTable] Webhook URL: ${url}`);
-        // Return empty array instead of throwing to prevent cascading failures
         return [];
       }
     } catch (error) {
-      if (error instanceof UpstreamTimeoutError) throw error;
+      if (error instanceof UpstreamTimeoutError || (error instanceof Error && error.name === 'UpstreamTimeoutError')) {
+        throw error;
+      }
+      const stale = cacheService.getStale<ParsedRecord[]>(cacheKey);
+      if (stale && stale.length > 0) return stale;
       console.error(`❌ [fetchTable] Error fetching ${tableName}:`, error);
       console.error(`❌ [fetchTable] Error details:`, {
         message: error instanceof Error ? error.message : String(error),
@@ -460,7 +469,6 @@ export class N8nClient {
         url: url || 'NO URL',
         tableName,
       });
-      // Return empty array instead of throwing to prevent cascading failures
       return [];
     }
   }
@@ -599,6 +607,7 @@ export class N8nClient {
             'Associated Profile': item.fields['Associated Profile'],
             'Last Login': item.fields['Last Login'],
             'Account Status': item.fields['Account Status'] ?? 'Active',
+            client_ID: item.fields.client_ID ?? item.fields['client_ID'] ?? '',
           };
         }
         // Flattened format (n8n may return Username, PIN, Role at top level)
@@ -612,6 +621,7 @@ export class N8nClient {
           'Associated Profile': item['Associated Profile'],
           'Last Login': item['Last Login'],
           'Account Status': item['Account Status'] ?? 'Active',
+          client_ID: item.client_ID ?? item['client_ID'] ?? '',
         };
       });
     } catch (error: any) {
@@ -1366,6 +1376,7 @@ export class N8nClient {
       operationName: options.operationName || 'loan application sync',
     });
     this.invalidateCache('Loan Application');
+    cacheService.invalidate('table:Loan Application');
     return result;
   }
 

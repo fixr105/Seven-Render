@@ -118,7 +118,8 @@ export type PostSubmitFlagKey =
   | 'qualifyFired'
   | 'rankStarted'
   | 'docFillStarted'
-  | 'signingsentWritten';
+  | 'signingsentWritten'
+  | 'submittedStampWritten';
 
 const FLAG_KEYS: readonly PostSubmitFlagKey[] = [
   'flowStarted',
@@ -126,6 +127,7 @@ const FLAG_KEYS: readonly PostSubmitFlagKey[] = [
   'rankStarted',
   'docFillStarted',
   'signingsentWritten',
+  'submittedStampWritten',
 ];
 
 export function readPostSubmitFlags(

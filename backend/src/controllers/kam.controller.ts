@@ -93,7 +93,7 @@ export class KAMController {
       const useCache = req.query.forceRefresh !== 'true';
       const [clients, allApplications, allLedgerEntries, allAuditLogs] = await Promise.all([
         n8nClient.fetchTable('Clients', useCache),
-        n8nClient.fetchTable('Loan Application', useCache),
+        n8nClient.fetchTable('Loan Application', useCache, undefined, 20_000),
         n8nClient.fetchTable('Commission Ledger', useCache),
         n8nClient.fetchTable('File Auditing Log', useCache),
       ]);
@@ -474,7 +474,8 @@ export class KAMController {
    */
   async createClient(req: Request, res: Response): Promise<void> {
     try {
-      const { name, contactPerson, email, phone, kamId, enabledModules, commissionRate } = req.body;
+      const { name, contactPerson, email: rawEmail, phone, kamId, enabledModules, commissionRate } = req.body;
+      const email = String(rawEmail || '').trim();
 
       // Validate required fields
       if (!name || !email) {
@@ -621,11 +622,12 @@ export class KAMController {
         
         const userAccountData = {
           id: userAccountId,
-          Username: email,
+          Username: email.trim(),
           Password: hashedPassword, // Hashed password
           Role: 'client',
           'Associated Profile': name,
           'Account Status': 'Active',
+          client_ID: clientId,
         };
 
         console.log('[createClient] Creating user account:', userAccountId);

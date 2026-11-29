@@ -38,7 +38,7 @@ export class NBFController {
 
       // Cache by default; bypass only on explicit Refresh (?forceRefresh=true)
       const useCache = req.query.forceRefresh !== 'true';
-      const allApplications = await n8nClient.fetchTable('Loan Application', useCache);
+      const allApplications = await n8nClient.fetchTable('Loan Application', useCache, undefined, 20_000);
 
       // Apply RBAC filtering using centralized service
       const { rbacFilterService } = await import('../services/rbac/rbacFilter.service.js');

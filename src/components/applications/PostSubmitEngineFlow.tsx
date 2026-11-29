@@ -39,6 +39,7 @@ import {
   buildOffers,
   OFFERS_UNAVAILABLE_MESSAGE,
   parseLenderRecord,
+  frozenLoanPricing,
   pickActiveLender,
   readFrozenLoanFromFormData,
   type LenderRow,
@@ -69,6 +70,7 @@ import {
   stampNtcStatementUploaded,
 } from '../../lib/postSubmitEngine/qualifyPassGate';
 import { NTC_BANK_STATEMENT_PENDING_KEY } from '../../lib/postSubmitEngine/resolveResumePhase';
+import { localDateStamp, signingStatusWrite, submittedStatusWrite } from '../../lib/postSubmitEngine/statusHandoff';
 import { getSupportPersonParty } from '../../lib/postSubmitEngine/supportPersonParty';
 import {
   flaggedResumePhase,
@@ -257,6 +259,7 @@ export const PostSubmitEngineFlow: React.FC<Props> = ({ session }) => {
   const docFillBootRef = useRef(false);
   const writeChainRef = useRef<Promise<void>>(Promise.resolve());
   const docsSkippedRef = useRef(false);
+  const submittedStampRef = useRef(false);
   const rankAutoStartedRef = useRef(false);
   const signingSentWrittenRef = useRef(false);
   const vkycFailedFiredRef = useRef(false);
@@ -724,6 +727,26 @@ export const PostSubmitEngineFlow: React.FC<Props> = ({ session }) => {
       formData['productId'] || formData.loan_product_id || formData.loanProductId || ''
     ).trim();
     const pricing = await getPricing(pan, picked.lender.name, productId);
+    const frozenPricing = isPricingUnavailable(pricing) ? frozenLoanPricing(formData) : null;
+    if (isPricingUnavailable(pricing) && frozenPricing) {
+      const built = buildOffers(readFrozenLoanFromFormData(formData), picked.lender, frozenPricing);
+      if (built.ok) {
+        const pricedForm = {
+          ...formData,
+          '_meta.pricing': {
+            roi_pct: frozenPricing.roi_pct,
+            pf_pct: frozenPricing.pf_pct,
+            priced_at: new Date().toISOString(),
+            source: 'frozen_loan',
+          },
+        };
+        setFormData(pricedForm);
+        setOffers(built.offers);
+        setSelectedOfferId(built.offers[0].id);
+        setPhase('offer');
+        return;
+      }
+    }
     if (isPricingUnavailable(pricing)) {
       const nextForm = await fireEvent('PRICING_UNAVAILABLE', {
         summary: pricing.message,
@@ -1203,20 +1226,30 @@ export const PostSubmitEngineFlow: React.FC<Props> = ({ session }) => {
     void runRankSafeRef.current();
   }, [phase]);
 
+  // Submitted once, before Qualified. A resume that already stamped this flag does not write again.
+  useEffect(() => {
+    const stamp = submittedStatusWrite(formDataRef.current, phase, localDateStamp());
+    if (!stamp || submittedStampRef.current) return;
+    submittedStampRef.current = true;
+    formDataRef.current = stamp.next;
+    setFormData(stamp.next);
+    void writeFormData(stamp.fields, stamp.next).catch(() => {
+      submittedStampRef.current = false;
+    });
+  }, [phase, writeFormData]);
+
   // Stamp `_meta.signing.sentAt` once so the dealer delivery page unlocks (after eSign signed).
   useEffect(() => {
     if (phase !== 'signing_sent' || signingSentWrittenRef.current) return;
     signingSentWrittenRef.current = true;
-    const current = formDataRef.current;
-    if (String(current[SIGNING_SENT_KEY] || '').trim()) {
+    const decision = signingStatusWrite(formDataRef.current, new Date().toISOString());
+    if (!decision.wroteStatus) {
       void markPostSubmitFlag('signingsentWritten');
       return;
     }
-    const stamped = { ...current, [SIGNING_SENT_KEY]: new Date().toISOString() };
-    const next = withPostSubmitFlag(stamped, 'signingsentWritten');
-    formDataRef.current = next;
-    setFormData(next);
-    void writeFormData({}, next).catch((err) => {
+    formDataRef.current = decision.next;
+    setFormData(decision.next);
+    void writeFormData(decision.fields, decision.next).catch((err) => {
       signingSentWrittenRef.current = false;
       safeDevLog('signing sentAt write failed', {
         message: err instanceof Error ? err.message : String(err),

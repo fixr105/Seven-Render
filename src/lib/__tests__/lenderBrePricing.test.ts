@@ -373,6 +373,48 @@ describe('getPricing', () => {
     });
   });
 
+  it('reads a fields-wrapped result_json for the matching PAN, not records[0]', async () => {
+    const airtableGet = vi.fn(async (input: { table: string; max?: number }) => {
+      if (input.table === 'Bureau Cache') {
+        expect(input.max).toBe(50);
+        return {
+          ok: true,
+          count: 2,
+          records: [
+            {
+              id: 'recWrong',
+              fields: { pan: 'AAAAA0000A', result_json: JSON.stringify({ score: 100 }) },
+            },
+            {
+              id: 'recGovind',
+              fields: { pan: 'hsjpp5704a', result_json: { score: 807 } },
+            },
+          ],
+        };
+      }
+      return {
+        ok: true,
+        count: 1,
+        records: [
+          breRecord({
+            'Rule ID': 7,
+            'NBFC Partner': 'Fintree',
+            'Min CIBIL': 776,
+            'Max CIBIL': 900,
+            Eligible: true,
+            ROI: 28,
+            PF: 6,
+            Active: true,
+            'Loan Product': 'LP012',
+          }),
+        ],
+      };
+    });
+
+    const result = await getPricing('HSJPP5704A', 'Fintree', 'LP012', { airtableGet });
+    expect(result).toMatchObject({ eligible: true, rule_id: 7, roi_pct: 28, pf_pct: 6 });
+  });
+
   it('no cache row → unavailable with retry message', async () => {
     const airtableGet = vi.fn(async (input: { table: string }) => {
       if (input.table === 'Bureau Cache') {

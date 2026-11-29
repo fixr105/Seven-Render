@@ -3,39 +3,54 @@
  * Prevents excessive webhook executions by caching GET responses
  */
 
+const DEFAULT_TTL_MS = 60_000;
+
 interface CacheEntry<T> {
   data: T;
   timestamp: number;
+  expiresAt: number;
 }
 
 export class CacheService {
   private cache: Map<string, CacheEntry<any>> = new Map();
 
   /**
-   * Get cached data if available
-   * Cache persists until explicitly invalidated (no TTL expiration)
+   * Fresh cache hit. An expired entry is a miss; it stays stored for getStale.
    */
   get<T>(key: string): T | null {
     const entry = this.cache.get(key);
     if (!entry) {
       return null;
     }
+    if (Date.now() >= entry.expiresAt) {
+      return null;
+    }
+    return entry.data as T;
+  }
 
-    // Return cached data (no expiration check - cache holds until invalidated)
+  /** Last stored value, including after the TTL. Used when a refresh times out. */
+  getStale<T>(key: string): T | null {
+    const entry = this.cache.get(key);
+    if (!entry) return null;
     return entry.data as T;
   }
 
   /**
-   * Set cached data (persists until explicitly invalidated)
+   * Store a value until ttl milliseconds have passed (default 60s).
    */
   set<T>(key: string, data: T, ttl?: number): void {
     const now = Date.now();
+    const lifetime = ttl ?? DEFAULT_TTL_MS;
 
     this.cache.set(key, {
       data,
       timestamp: now,
-      // No expiresAt - cache holds until invalidated
+      expiresAt: now + lifetime,
     });
+  }
+
+  invalidate(key: string): void {
+    this.clear(key);
   }
 
   /**

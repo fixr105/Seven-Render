@@ -244,7 +244,7 @@ export class LoanController {
         res.json({
           success: true,
           data: {
-            loanApplicationId: result.applicationId,
+            loanApplicationId: result.fileId,
             fileId: result.fileId,
             status: result.status,
             warnings: validationWarnings,
@@ -336,7 +336,7 @@ export class LoanController {
       // Returns ParsedRecord[] with clean field names (fields directly on object, not in 'fields' property)
       console.log(`[listApplications] Fetching tables useCache=${useCache}...`);
       const results = await Promise.allSettled([
-        n8nClient.fetchTable('Loan Application', useCache),
+        n8nClient.fetchTable('Loan Application', useCache, undefined, 20_000),
         n8nClient.fetchTable('Clients', useCache),
         n8nClient.fetchTable('Loan Products', useCache),
       ]);
@@ -1096,7 +1096,7 @@ export class LoanController {
       const { id } = req.params;
       
       // Step 1: Fetch latest application snapshot for detail/status actions
-      const applications = await n8nClient.fetchTable('Loan Application');
+      const applications = await n8nClient.fetchTable('Loan Application', true, undefined, 20_000);
 
       const application = findLoanApplicationByParamId(applications, id);
 
@@ -1281,7 +1281,7 @@ export class LoanController {
       >;
       const metadataOnlyPatch = isB2cMetadataOnlyFormPatch(incomingFormData);
       // Fetch only Loan Application table (bypass cache — must see freshly created drafts)
-      const applications = await n8nClient.fetchTable('Loan Application');
+      const applications = await n8nClient.fetchTable('Loan Application', true, undefined, 20_000);
       const application = findLoanApplicationByParamId(applications, id);
       const appClient = application?.Client || application?.['Client'];
 
@@ -1462,7 +1462,7 @@ export class LoanController {
         requestedLoanAmount,
       } = req.body ?? {};
       // One cached GET for ownership — avoid force-refresh to cut n8n executions.
-      const applications = await n8nClient.fetchTable('Loan Application', true);
+      const applications = await n8nClient.fetchTable('Loan Application', true, undefined, 20_000);
       const application = findLoanApplicationByParamId(applications, id);
       const appClient = application?.Client || application?.['Client'];
 

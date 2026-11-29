@@ -438,7 +438,7 @@ export class ClientController {
       // Cache by default; bypass only on explicit Refresh (?forceRefresh=true)
       const useCache = req.query.forceRefresh !== 'true';
       const results = await Promise.allSettled([
-        n8nClient.fetchTable('Loan Application', useCache),
+        n8nClient.fetchTable('Loan Application', useCache, undefined, 20_000),
         n8nClient.fetchTable('Commission Ledger', useCache),
         n8nClient.fetchTable('File Auditing Log', useCache),
       ]);
