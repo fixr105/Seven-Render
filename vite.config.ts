@@ -10,10 +10,13 @@ export default defineConfig(({ mode }) => {
     .trim()
     .replace(/\/+$/, '')
     .replace(/\/webhook$/i, '');
-  const engineBase = (env.VITE_ENGINE_BASE || '').trim() || (lmsOrigin ? `${lmsOrigin}/webhook` : '');
-  if (!engineBase) {
+  // The LMS host wins. A leftover VITE_ENGINE_BASE must not send /engine at the old n8n Cloud.
+  const engineBase = lmsOrigin
+    ? `${lmsOrigin}/webhook`
+    : (env.VITE_ENGINE_BASE || '').trim().replace(/\/+$/, '');
+  if (!engineBase || /app\.n8n\.cloud/i.test(engineBase)) {
     throw new Error(
-      'VITE_N8N_LMS_BASE_URL or N8N_LMS_BASE_URL is required for the /engine proxy.'
+      'VITE_N8N_LMS_BASE_URL or N8N_LMS_BASE_URL is required for the /engine proxy. Set it to https://n8n-fvmj.srv1499064.hstgr.cloud.'
     );
   }
   const toolsBase = (env.VITE_TOOLS_BASE || '').trim() || (lmsOrigin ? `${lmsOrigin}/webhook` : '');
