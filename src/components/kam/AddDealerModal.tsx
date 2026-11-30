@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { STATE_BY_CODE } from '../../lib/indiaStateCodes';
 import { apiService } from '../../services/api';
@@ -17,6 +18,30 @@ const MODULE_OPTIONS = ['M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7'];
 const DEFAULT_MODULES = ['M1', 'M3', 'M4', 'M5'];
 const STATE_OPTIONS = Object.values(STATE_BY_CODE).map((name) => ({ value: name, label: name }));
 const STEP_TITLES = ['Account', 'Business and KYC', 'Address', 'Bank'];
+const FIELD_LABELS: Record<string, string> = {
+  clientName: 'Client Name',
+  primaryContactName: 'Primary Contact Name',
+  email: 'Login Email',
+  password: 'Password',
+  enabledModules: 'Enabled Modules',
+  products: 'Products',
+  commissionRate: 'Commission Rate',
+  tradeName: 'Trade Name',
+  dealerName: 'Dealer Name',
+  dealerContact: 'Dealer Contact',
+  dealerPan: 'Dealer PAN',
+  gstNumber: 'GST Number',
+  kycVerifiedDate: 'KYC Verified Date',
+  address: 'Dealer Address',
+  city: 'Dealer City',
+  state: 'Dealer State',
+  pincode: 'Dealer Pincode',
+  bankName: 'Dealer Bank Name',
+  accountNumber: 'Dealer Account Number',
+  accountConfirm: 'Confirm Account Number',
+  ifsc: 'Dealer IFSC',
+  nameInBank: 'Name in Bank',
+};
 const NAME_FIELDS = ['primaryContactName', 'tradeName', 'dealerName', 'nameInBank', 'selectedDealerDisplay'] as const;
 
 type NameField = (typeof NAME_FIELDS)[number];
@@ -201,6 +226,7 @@ export function assignedKamLabel(user: {
 export const AddDealerModal: React.FC<AddDealerModalProps> = ({ isOpen, onClose }) => {
   const { user } = useAuth();
   const [step, setStep] = useState(0);
+  const [attemptedStep, setAttemptedStep] = useState<number | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
   const formRef = useRef(form);
   formRef.current = form;
@@ -240,6 +266,7 @@ export const AddDealerModal: React.FC<AddDealerModalProps> = ({ isOpen, onClose 
   const currentErrors = useMemo(() => stepErrors(form, step), [form, step]);
   const canAdvance = Object.keys(currentErrors).length === 0;
   const fieldError = (field: string) => {
+    if (attemptedStep === step && currentErrors[field]) return currentErrors[field];
     if (errors[field] && !currentErrors[field]) return errors[field];
     const live = currentErrors[field];
     if (!live) return undefined;
@@ -250,6 +277,26 @@ export const AddDealerModal: React.FC<AddDealerModalProps> = ({ isOpen, onClose 
         ? value.length > 0
         : Boolean(value);
     return filled ? live : undefined;
+  };
+
+  const tryAdvance = (action: 'next' | 'submit') => {
+    setAttemptedStep(step);
+    setErrors(currentErrors);
+    if (!canAdvance) return;
+    setAttemptedStep(null);
+    setErrors({});
+    switch (action) {
+      case 'next':
+        setStep((current) => current + 1);
+        return;
+      case 'submit':
+        void submit(resume);
+        return;
+      default: {
+        const unexpected: never = action;
+        return unexpected;
+      }
+    }
   };
   const assignedKam = assignedKamLabel(user);
 
@@ -293,6 +340,7 @@ export const AddDealerModal: React.FC<AddDealerModalProps> = ({ isOpen, onClose 
 
   const closeSheet = () => {
     setStep(0);
+    setAttemptedStep(null);
     setForm(emptyForm());
     setEdited({
       primaryContactName: false,
@@ -388,9 +436,8 @@ export const AddDealerModal: React.FC<AddDealerModalProps> = ({ isOpen, onClose 
 
   return (
     <>
-      {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-label="Add dealer">
-          <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden bg-sf-surface text-sf-text">
+      {isOpen && createPortal(
+        <div className="fixed inset-0 z-[80] flex h-dvh w-dvw flex-col overflow-hidden bg-sf-surface text-sf-text" role="dialog" aria-modal="true" aria-label="Add dealer">
             <div className="shrink-0 px-6 pt-6">
               <div className="mb-6 flex items-center justify-between">
                 <h2 className="text-xl font-semibold">Add dealer</h2>
@@ -407,7 +454,7 @@ export const AddDealerModal: React.FC<AddDealerModalProps> = ({ isOpen, onClose 
 
             <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
             {step === 0 && (
-              <div className="grid max-w-3xl gap-4">
+              <div className="grid gap-4 md:grid-cols-2">
                 <Input label="Client Name" aria-label="Client Name" required value={form.clientName} error={fieldError('clientName')} onChange={(event) => onClientName(event.target.value)} onBlur={() => {
                   const fresh = stepErrors(formRef.current, 0);
                   setErrors((current) => {
@@ -423,7 +470,7 @@ export const AddDealerModal: React.FC<AddDealerModalProps> = ({ isOpen, onClose 
                 <Input label="Login Email" aria-label="Login Email" required type="email" value={form.email} error={fieldError('email')} onChange={(event) => setField('email', event.target.value)} />
                 <Input label="Password" aria-label="Password" required type={showPassword ? 'text' : 'password'} value={form.password} error={fieldError('password')} helperText="8–72 characters, with a letter and a digit." onChange={(event) => setField('password', event.target.value)} />
                 <Button type="button" variant="tertiary" onClick={() => setShowPassword((current) => !current)}>{showPassword ? 'Hide password' : 'Show password'}</Button>
-                <fieldset>
+                <fieldset className="md:col-span-2">
                   <legend className="mb-1 text-sm font-medium">Enabled Modules</legend>
                   <div className="flex flex-wrap gap-3">
                     {MODULE_OPTIONS.map((module) => (
@@ -452,7 +499,7 @@ export const AddDealerModal: React.FC<AddDealerModalProps> = ({ isOpen, onClose 
             )}
 
             {step === 1 && (
-              <div className="grid max-w-3xl gap-4">
+              <div className="grid gap-4 md:grid-cols-2">
                 <Input label="Trade Name" aria-label="Trade Name" required value={form.tradeName} error={fieldError('tradeName')} onChange={(event) => onNameField('tradeName', event.target.value)} />
                 <Input label="Dealer Name" aria-label="Dealer Name" required value={form.dealerName} error={fieldError('dealerName')} onChange={(event) => onNameField('dealerName', event.target.value)} />
                 <Input label="Dealer Contact" aria-label="Dealer Contact" required value={form.dealerContact} error={fieldError('dealerContact')} onChange={(event) => setField('dealerContact', digitsForMobile(event.target.value))} />
@@ -470,7 +517,7 @@ export const AddDealerModal: React.FC<AddDealerModalProps> = ({ isOpen, onClose 
             )}
 
             {step === 2 && (
-              <div className="grid max-w-3xl gap-4">
+              <div className="grid gap-4 md:grid-cols-2">
                 <Input label="Dealer Address" aria-label="Dealer Address" required value={form.address} error={fieldError('address')} onChange={(event) => setField('address', event.target.value)} />
                 <Input label="Dealer City" aria-label="Dealer City" required value={form.city} error={fieldError('city')} onChange={(event) => setField('city', event.target.value)} />
                 <Select label="Dealer State" aria-label="Dealer State" required options={[{ value: '', label: 'Select a state' }, ...STATE_OPTIONS]} value={form.state} error={fieldError('state')} onChange={(event) => setField('state', event.target.value)} />
@@ -479,14 +526,14 @@ export const AddDealerModal: React.FC<AddDealerModalProps> = ({ isOpen, onClose 
             )}
 
             {step === 3 && (
-              <div className="grid max-w-3xl gap-4">
+              <div className="grid gap-4 md:grid-cols-2">
                 <Input label="Dealer Bank Name" aria-label="Dealer Bank Name" required value={form.bankName} error={fieldError('bankName')} onChange={(event) => setField('bankName', event.target.value)} />
                 <Input label="Dealer Account Number" aria-label="Dealer Account Number" required type={showAccount ? 'text' : 'password'} value={form.accountNumber} error={fieldError('accountNumber')} onChange={(event) => setField('accountNumber', event.target.value.replace(/\D/g, '').slice(0, 18))} />
                 <Input label="Confirm Account Number" aria-label="Confirm Account Number" required type={showAccount ? 'text' : 'password'} value={form.accountConfirm} error={fieldError('accountConfirm')} onChange={(event) => setField('accountConfirm', event.target.value.replace(/\D/g, '').slice(0, 18))} />
                 <Button type="button" variant="tertiary" onClick={() => setShowAccount((current) => !current)}>{showAccount ? 'Hide account number' : 'Show account number'}</Button>
                 <Input label="Dealer IFSC" aria-label="Dealer IFSC" required value={form.ifsc} error={fieldError('ifsc')} onChange={(event) => setField('ifsc', event.target.value.toUpperCase())} />
                 <Input label="Name in Bank" aria-label="Name in Bank" required value={form.nameInBank} error={fieldError('nameInBank')} onChange={(event) => onNameField('nameInBank', event.target.value)} />
-                <section aria-label="Review" className="rounded border border-sf-border bg-sf-soft p-4 text-sm">
+                <section aria-label="Review" className="rounded border border-sf-border bg-sf-soft p-4 text-sm md:col-span-2">
                   <h3 className="mb-2 font-semibold">Review</h3>
                   <p>Client: {form.clientName}</p>
                   <p>Email: {form.email}</p>
@@ -508,21 +555,30 @@ export const AddDealerModal: React.FC<AddDealerModalProps> = ({ isOpen, onClose 
             )}
             </div>
 
-            <div className="flex shrink-0 gap-3 border-t border-sf-border px-6 py-4">
+            <div className="shrink-0 border-t border-sf-border px-6 py-4">
+              {attemptedStep === step && Object.keys(currentErrors).length > 0 && (
+                <ul role="alert" aria-label="Fields to fix" className="mb-3 max-h-28 space-y-1 overflow-y-auto text-sm text-error">
+                  {Object.entries(currentErrors).map(([field, message]) => (
+                    <li key={field}><span className="font-medium">{FIELD_LABELS[field] || field}:</span> {message}</li>
+                  ))}
+                </ul>
+              )}
+              <div className="flex gap-3">
               {step > 0 && (
-                <Button type="button" variant="secondary" onClick={() => setStep((current) => current - 1)} disabled={submitting}>Back</Button>
+                <Button type="button" variant="secondary" onClick={() => { setAttemptedStep(null); setStep((current) => current - 1); }} disabled={submitting}>Back</Button>
               )}
               {step < 3 ? (
-                <Button type="button" onClick={() => { setErrors(currentErrors); if (canAdvance) setStep((current) => current + 1); }} disabled={!canAdvance || submitting}>Next</Button>
+                <Button type="button" onClick={() => tryAdvance('next')} disabled={submitting}>Next</Button>
               ) : (
-                <Button type="button" onClick={() => { setErrors(currentErrors); if (canAdvance) void submit(resume); }} disabled={!canAdvance || submitting} loading={submitting}>Create dealer</Button>
+                <Button type="button" onClick={() => tryAdvance('submit')} disabled={submitting} loading={submitting}>Create dealer</Button>
               )}
               {stepFailure && (
                 <Button type="button" variant="secondary" onClick={() => void submit(resume)} disabled={submitting}>Try again</Button>
               )}
+              </div>
             </div>
-          </div>
-        </div>
+        </div>,
+        document.body
       )}
       <ToastContainer toasts={toasts} onRemove={(id) => setToasts((current) => current.filter((toast) => toast.id !== id))} />
     </>

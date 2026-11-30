@@ -132,10 +132,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ items, activeItem, onItemClick
             {t('topbar.logout')}
           </button>
         </div>
-        {canAddDealer ? (
-          <AddDealerModal isOpen={addDealerOpen} onClose={() => setAddDealerOpen(false)} />
-        ) : null}
       </aside>
+      {canAddDealer ? (
+        <AddDealerModal isOpen={addDealerOpen} onClose={() => setAddDealerOpen(false)} />
+      ) : null}
     </>
   );
 };

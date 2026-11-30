@@ -10,7 +10,8 @@ import { SearchBar } from '../components/ui/SearchBar';
 import { Modal, ModalHeader, ModalBody, ModalFooter } from '../components/ui/Modal';
 import { Input } from '../components/ui/Input';
 import { Select } from '../components/ui/Select';
-import { Eye, UserPlus, RefreshCw, Copy, Check, Package, Settings, FileText } from 'lucide-react';
+import { Eye, UserPlus, RefreshCw, Package, Settings, FileText } from 'lucide-react';
+import { AddDealerModal } from '../components/kam/AddDealerModal';
 import { useAuth } from '../auth/AuthContext';
 import { useNavigation } from '../hooks/useNavigation';
 import { useSidebarItems } from '../hooks/useSidebarItems';
@@ -53,7 +54,7 @@ export const Clients: React.FC = () => {
   const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [showOnboardModal, setShowOnboardModal] = useState(false);
+  const [addDealerOpen, setAddDealerOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [debugInfo, setDebugInfo] = useState<string>('');
   const [filterType, setFilterType] = useState<'all' | 'unassigned' | 'assigned'>('all');
@@ -61,18 +62,6 @@ export const Clients: React.FC = () => {
   const [selectedClient, setSelectedClient] = useState<Client | null>(null);
   const [kamUsers, setKamUsers] = useState<any[]>([]);
   const [selectedKAMId, setSelectedKAMId] = useState<string>('');
-  const [newClient, setNewClient] = useState({
-    company_name: '',
-    contact_person: '',
-    email: '',
-    phone: '',
-    password: '',
-    commission_rate: '1.0',
-    enabled_modules: ['M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7'] as string[], // Preselect all M1-M7
-  });
-  const [onboardSuccess, setOnboardSuccess] = useState<{ email: string; tempPassword?: string } | null>(null);
-  const [copiedCredentials, setCopiedCredentials] = useState(false);
-  const [phoneError, setPhoneError] = useState('');
   const [showProductsModal, setShowProductsModal] = useState(false);
   const [showModulesModal, setShowModulesModal] = useState(false);
   const [loanProducts, setLoanProducts] = useState<Array<{ id: string; name: string }>>([]);
@@ -179,75 +168,6 @@ export const Clients: React.FC = () => {
       },
     }));
   }, [clients]);
-
-  const validatePhone = (phone: string): boolean => {
-    if (!phone) {
-      setPhoneError('');
-      return true;
-    }
-    if (!/^\d{10}$/.test(phone)) {
-      setPhoneError(t('pages.clients.phoneInvalid'));
-      return false;
-    }
-    setPhoneError('');
-    return true;
-  };
-
-  const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const digitsOnly = e.target.value.replace(/\D/g, '').slice(0, 10);
-    setNewClient({ ...newClient, phone: digitsOnly });
-    if (phoneError) validatePhone(digitsOnly);
-  };
-
-  const handleOnboardClient = async () => {
-    
-    if (!newClient.company_name || !newClient.contact_person || !newClient.email) {
-      alert(t('pages.clients.fillRequiredFields'));
-      return;
-    }
-
-    if (!validatePhone(newClient.phone)) {
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      // Use API service to create client
-      const response = await apiService.createClient({
-        name: newClient.company_name,
-        contactPerson: newClient.contact_person,
-        email: newClient.email,
-        phone: newClient.phone || '',
-        commissionRate: newClient.commission_rate || '1.0',
-        enabledModules: newClient.enabled_modules.length > 0 ? newClient.enabled_modules : ['M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7'],
-      });
-      
-
-      if (!response.success) {
-        throw new Error(response.error || 'Failed to onboard client');
-      }
-
-      const tempPassword = response.data?.tempPassword;
-      setShowOnboardModal(false);
-      setNewClient({
-        company_name: '',
-        contact_person: '',
-        email: '',
-        phone: '',
-        password: '',
-        commission_rate: '1.0',
-        enabled_modules: ['M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7'],
-      });
-
-      // Refresh list so the new client appears immediately
-      await fetchClients(true);
-      setOnboardSuccess({ email: newClient.email, tempPassword });
-    } catch (error: any) {
-      alert(`Failed to onboard client: ${error.message || 'Unknown error'}`);
-    } finally {
-      setSubmitting(false);
-    }
-  };
 
   const { activeItem, handleNavigation } = useNavigation(sidebarItems);
 
@@ -601,7 +521,7 @@ export const Clients: React.FC = () => {
                 {t('common.refresh')}
               </Button>
             {userRole === 'kam' && (
-              <Button variant="primary" icon={UserPlus} onClick={() => setShowOnboardModal(true)}>
+              <Button variant="primary" icon={UserPlus} onClick={() => setAddDealerOpen(true)}>
                 {t('pages.clients.onboardClient')}
               </Button>
             )}
@@ -705,186 +625,7 @@ export const Clients: React.FC = () => {
         </CardContent>
       </Card>
 
-      {/* Onboard Client Modal */}
-      <Modal
-        isOpen={showOnboardModal}
-        onClose={() => {
-          setShowOnboardModal(false);
-          setPhoneError('');
-          setNewClient({
-            company_name: '',
-            contact_person: '',
-            email: '',
-            phone: '',
-            password: '',
-            commission_rate: '1.0',
-            enabled_modules: ['M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7'], // Reset to all selected
-          });
-        }}
-        size="md"
-      >
-        <ModalHeader onClose={() => setShowOnboardModal(false)}>
-          {t('pages.clients.onboardNewClient')}
-        </ModalHeader>
-        <ModalBody>
-          <div className="space-y-4">
-            <Input
-              label={t('common.companyName')}
-              placeholder={t('pages.clients.companyNamePlaceholder')}
-              value={newClient.company_name}
-              onChange={(e) => setNewClient({ ...newClient, company_name: e.target.value })}
-              required
-            />
-            <Input
-              label={t('common.contactPerson')}
-              placeholder={t('pages.clients.contactPersonPlaceholder')}
-              value={newClient.contact_person}
-              onChange={(e) => setNewClient({ ...newClient, contact_person: e.target.value })}
-              required
-            />
-            <Input
-              type="email"
-              label={t('common.emailAddress')}
-              placeholder={t('pages.clients.emailPlaceholder')}
-              value={newClient.email}
-              onChange={(e) => setNewClient({ ...newClient, email: e.target.value })}
-              required
-            />
-            <Input
-              type="tel"
-              label={t('common.phoneNumber')}
-              placeholder={t('pages.clients.phonePlaceholder')}
-              value={newClient.phone}
-              onChange={handlePhoneChange}
-              onBlur={() => validatePhone(newClient.phone)}
-              error={phoneError}
-              inputMode="numeric"
-              maxLength={10}
-            />
-            <Input
-              type="number"
-              label={t('common.commissionRatePct')}
-              placeholder="1.0"
-              value={newClient.commission_rate}
-              onChange={(e) => setNewClient({ ...newClient, commission_rate: e.target.value })}
-              helperText={t('pages.clients.commissionRateHelper')}
-            />
-            <div>
-              <label className="block text-sm font-medium text-neutral-700 mb-2">
-                {t('common.enabledModules')}
-              </label>
-              <div className="grid grid-cols-2 gap-2">
-                {['M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7'].map((module) => (
-                  <label key={module} className="flex items-center gap-2 p-2 border border-neutral-200 rounded hover:bg-neutral-50 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={newClient.enabled_modules.includes(module)}
-                      onChange={(e) => {
-                        if (e.target.checked) {
-                          setNewClient({
-                            ...newClient,
-                            enabled_modules: [...newClient.enabled_modules, module],
-                          });
-                        } else {
-                          setNewClient({
-                            ...newClient,
-                            enabled_modules: newClient.enabled_modules.filter(m => m !== module),
-                          });
-                        }
-                      }}
-                      className="w-4 h-4 rounded border-neutral-300 text-sf-navy focus:ring-sf-navy"
-                    />
-                    <span className="text-sm text-neutral-700">{module}</span>
-                  </label>
-                ))}
-              </div>
-              <p className="text-xs text-neutral-500 mt-1">
-                {t('pages.clients.enabledModulesHelper')}
-              </p>
-            </div>
-          </div>
-        </ModalBody>
-        <ModalFooter>
-          <Button
-            variant="secondary"
-            onClick={() => setShowOnboardModal(false)}
-            disabled={submitting}
-          >
-            {t('common.cancel')}
-          </Button>
-          <Button
-            variant="primary"
-            onClick={handleOnboardClient}
-            disabled={submitting}
-            loading={submitting}
-          >
-            {t('pages.clients.onboardClient')}
-          </Button>
-        </ModalFooter>
-      </Modal>
-
-      {/* Onboard success modal – copyable credentials */}
-      <Modal
-        isOpen={!!onboardSuccess}
-        onClose={() => {
-          setOnboardSuccess(null);
-          setCopiedCredentials(false);
-        }}
-        size="md"
-      >
-        <ModalHeader
-          onClose={() => {
-            setOnboardSuccess(null);
-            setCopiedCredentials(false);
-          }}
-        >
-          {t('pages.clients.clientOnboardedSuccess')}
-        </ModalHeader>
-        <ModalBody>
-          <div className="space-y-4">
-            <div className="rounded bg-neutral-50 p-3 font-mono text-sm text-neutral-800 space-y-1">
-              <p><strong>{t('common.email')}:</strong> {onboardSuccess?.email}</p>
-              {onboardSuccess?.tempPassword && (
-                <p><strong>{t('common.password')}:</strong> {onboardSuccess.tempPassword}</p>
-              )}
-            </div>
-            {onboardSuccess?.tempPassword && (
-              <p className="text-sm text-neutral-600">
-                {t('pages.clients.shareCredentialsHint')}
-              </p>
-            )}
-          </div>
-        </ModalBody>
-        <ModalFooter>
-          {onboardSuccess?.tempPassword && (
-            <Button
-              variant="secondary"
-              icon={copiedCredentials ? Check : Copy}
-              onClick={async () => {
-                const text = `Email: ${onboardSuccess?.email ?? ''}\nPassword: ${onboardSuccess?.tempPassword ?? ''}`;
-                try {
-                  await navigator.clipboard.writeText(text);
-                  setCopiedCredentials(true);
-                  setTimeout(() => setCopiedCredentials(false), 2000);
-                } catch {
-                  // Fallback: no clipboard API
-                }
-              }}
-            >
-              {copiedCredentials ? t('common.copied') : t('common.copyLoginCredentials')}
-            </Button>
-          )}
-          <Button
-            variant="primary"
-            onClick={() => {
-              setOnboardSuccess(null);
-              setCopiedCredentials(false);
-            }}
-          >
-            {t('common.done')}
-          </Button>
-        </ModalFooter>
-      </Modal>
+      <AddDealerModal isOpen={addDealerOpen} onClose={() => setAddDealerOpen(false)} />
 
       {/* Assign KAM Modal */}
       <Modal

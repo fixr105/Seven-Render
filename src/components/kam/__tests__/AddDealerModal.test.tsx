@@ -74,7 +74,9 @@ describe('AddDealerModal', () => {
     expect(screen.getByRole('textbox', { name: 'Assigned KAM' })).not.toHaveValue('USER-kam');
 
     const dialog = screen.getByRole('dialog', { name: 'Add dealer' });
-    expect(dialog.querySelector('.max-h-\\[90vh\\]')).toBeTruthy();
+    expect(dialog.parentElement).toBe(document.body);
+    expect(dialog.className).toContain('h-dvh');
+    expect(dialog.className).toContain('w-dvw');
     expect(dialog.querySelector('.overflow-y-auto')).toBeTruthy();
   });
 
@@ -94,17 +96,25 @@ describe('AddDealerModal', () => {
     );
   });
 
-  it('keeps Next disabled until the account step is valid', async () => {
+  it('names each field that blocks Next', async () => {
     const user = userEvent.setup();
     render(<AddDealerModal isOpen onClose={() => {}} />);
 
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Products' })).not.toHaveValue(''));
     const next = screen.getByRole('button', { name: 'Next' });
-    expect(next).toBeDisabled();
+    expect(next).toBeEnabled();
+    await user.click(next);
+
+    expect(screen.getByRole('alert', { name: 'Fields to fix' })).toHaveTextContent('Client Name: Client name must be at least 2 characters');
+    expect(screen.getByRole('alert', { name: 'Fields to fix' })).toHaveTextContent('Login Email: A valid email is required');
+    expect(screen.getByRole('alert', { name: 'Fields to fix' })).toHaveTextContent('Password: Password must be 8 to 72 characters and include a letter and a digit');
+    expect(screen.queryByRole('textbox', { name: 'Trade Name' })).not.toBeInTheDocument();
+
     await user.type(screen.getByRole('textbox', { name: 'Client Name' }), 'Jo');
-    expect(next).toBeDisabled();
     await user.type(screen.getByRole('textbox', { name: 'Login Email' }), 'a@b.co');
     await user.type(screen.getByLabelText('Password'), 'Secret123');
-    await waitFor(() => expect(next).toBeEnabled());
+    await user.click(next);
+    expect(screen.getByRole('textbox', { name: 'Trade Name' })).toBeInTheDocument();
   });
 
   it('drops the two-character error on both names once the client name is long enough', async () => {
@@ -135,8 +145,9 @@ describe('AddDealerModal', () => {
     await user.type(screen.getByRole('textbox', { name: 'Dealer PAN' }), 'GUFPS3547K');
     await user.type(screen.getByRole('textbox', { name: 'GST Number' }), '29AAAAA0000A1Z5');
 
-    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
-    expect(screen.getByText('GST number does not match the dealer PAN')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByRole('alert', { name: 'Fields to fix' })).toHaveTextContent('GST Number: GST number does not match the dealer PAN');
+    expect(screen.queryByRole('textbox', { name: 'Dealer Address' })).not.toBeInTheDocument();
   });
 
   it('accepts a mobile number typed with a leading zero on the business step', async () => {
@@ -177,11 +188,12 @@ describe('AddDealerModal', () => {
     await user.type(screen.getByLabelText('Dealer Account Number'), '44392819978');
     await user.type(screen.getByLabelText('Confirm Account Number'), '44392819979');
     await user.type(screen.getByLabelText('Dealer IFSC'), 'SBIN0000900');
-    expect(screen.getByRole('button', { name: 'Create dealer' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Create dealer' }));
+    expect(screen.getByRole('alert', { name: 'Fields to fix' })).toHaveTextContent('Confirm Account Number: Account numbers must match');
 
     await user.clear(screen.getByLabelText('Confirm Account Number'));
     await user.type(screen.getByLabelText('Confirm Account Number'), '44392819978');
-    expect(screen.getByRole('button', { name: 'Create dealer' })).toBeEnabled();
+    expect(screen.queryByRole('alert', { name: 'Fields to fix' })).not.toBeInTheDocument();
   });
 
   it('shows Try again after a failed step and resends the resume', async () => {
