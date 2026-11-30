@@ -547,11 +547,11 @@ export class UsersController {
         const username = (record.Username || record.Email || '').toString().trim().toLowerCase();
         return username === callerEmail;
       }) as { Kam_ID?: string } | undefined;
-      const assignedKam = req.user.role === 'kam'
-        ? String(callerAccount?.Kam_ID || '').trim()
-        : '';
+      const accountKamId = String(callerAccount?.Kam_ID || '').trim();
+      const sessionKamId = String(req.user.kamId || '').trim();
+      const assignedKam = req.user.role === 'kam' ? (sessionKamId || accountKamId) : '';
       if (req.user.role === 'kam' && !assignedKam) {
-        console.warn('[createDealer] KAM has no Kam_ID; Assigned KAM left blank', { email });
+        console.warn('[createDealer] KAM has no kam id; Assigned KAM left blank', { email });
       }
 
       const resume: DealerResume = {

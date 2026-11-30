@@ -359,6 +359,26 @@ describe('createDealer', () => {
     expect(retryCreate.id).toBe('recCLIENT1');
   });
 
+  it('stores the signed-in KAM id when the user account Kam_ID is blank', async () => {
+    userAccountsStore = [{
+      id: 'recKAM',
+      Username: 'kam@test.local',
+      Kam_ID: '',
+      Role: 'kam',
+      'Account Status': 'Active',
+      Password: 'not-the-dealer',
+    }];
+    const req = requestAs(UserRole.KAM, dealerBody());
+    (req.user as { kamId?: string }).kamId = 'USER-DASHBOARD-KAM';
+    const res = createMockResponse();
+
+    await usersController.createDealer(req, res);
+
+    expect(res.statusCode).toBe(201);
+    expect((mockPostClient.mock.calls[0][0] as { 'Assigned KAM': string })['Assigned KAM']).toBe('USER-DASHBOARD-KAM');
+    expect((mockPostClient.mock.calls[1][0] as { 'Assigned KAM': string })['Assigned KAM']).toBe('USER-DASHBOARD-KAM');
+  });
+
   it('assigns the session Kam_ID and leaves admin blank', async () => {
     const kamRes = createMockResponse();
     await usersController.createDealer(requestAs(UserRole.KAM, dealerBody()), kamRes);

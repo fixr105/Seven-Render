@@ -16,6 +16,9 @@ export interface UserAccount {
   'Last Login'?: string;
   'Account Status': AccountStatus;
   client_ID?: string;
+  Kam_ID?: string;
+  NBFC_ID?: string;
+  CreditTeam_ID?: string;
 }
 
 // Client (DSA Partner) - stored in User Accounts with Role=client

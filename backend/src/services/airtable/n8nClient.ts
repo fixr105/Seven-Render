@@ -1500,11 +1500,12 @@ export class N8nClient {
       'Role': data['Role'] || data.role || '',
       'Associated Profile': data['Associated Profile'] || data.associatedProfile || '',
       'Account Status': data['Account Status'] || data.accountStatus || 'Active',
-      client_ID: data.client_ID ?? data['client_ID'] ?? '',
-      Kam_ID: data.Kam_ID ?? '',
-      NBFC_ID: data.NBFC_ID ?? '',
-      CreditTeam_ID: data.CreditTeam_ID ?? '',
     };
+    const clientId = data.client_ID ?? data['client_ID'];
+    if (clientId !== undefined) userAccountData.client_ID = clientId;
+    if (data.Kam_ID !== undefined) userAccountData.Kam_ID = data.Kam_ID;
+    if (data.NBFC_ID !== undefined) userAccountData.NBFC_ID = data.NBFC_ID;
+    if (data.CreditTeam_ID !== undefined) userAccountData.CreditTeam_ID = data.CreditTeam_ID;
     if (data['Last Login'] != null || data.lastLogin != null) {
       userAccountData['Last Login'] = data['Last Login'] || data.lastLogin || '';
     }

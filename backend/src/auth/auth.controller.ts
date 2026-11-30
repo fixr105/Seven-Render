@@ -11,6 +11,7 @@ import { tokenBlacklist } from '../services/auth/tokenBlacklist.service.js';
 import { n8nClient } from '../services/airtable/n8nClient.js';
 import { usersController } from '../controllers/users.controller.js';
 import { sendGridService } from '../services/notifications/sendgrid.service.js';
+import { UserAccount } from '../types/entities.js';
 
 /** Append Partitioned to auth cookie so Chrome accepts it in cross-site (Vercel→Fly) requests. */
 function addPartitionedToAuthCookie(res: Response): void {
@@ -21,6 +22,15 @@ function addPartitionedToAuthCookie(res: Response): void {
     typeof v === 'string' && v.includes(authConfig.cookieName) ? v + '; Partitioned' : v
   );
   res.setHeader('Set-Cookie', modified);
+}
+
+function preservedAccountLinks(account: UserAccount): Record<string, string> {
+  return {
+    ...(account.client_ID ? { client_ID: account.client_ID } : {}),
+    ...(account.Kam_ID ? { Kam_ID: account.Kam_ID } : {}),
+    ...(account.NBFC_ID ? { NBFC_ID: account.NBFC_ID } : {}),
+    ...(account.CreditTeam_ID ? { CreditTeam_ID: account.CreditTeam_ID } : {}),
+  };
 }
 
 export class AuthController {
@@ -96,7 +106,7 @@ export class AuthController {
         Role: account.Role,
         'Associated Profile': account['Associated Profile'],
         'Account Status': account['Account Status'] ?? 'Active',
-        ...(account.client_ID ? { client_ID: account.client_ID } : {}),
+        ...preservedAccountLinks(account),
       });
       res.clearCookie(authConfig.cookieName, { path: '/' });
       res.json({ success: true, message: 'Password updated. You can log in with your new password.' });
@@ -139,7 +149,7 @@ export class AuthController {
             'Associated Profile': userAccount['Associated Profile'],
             'Account Status': userAccount['Account Status'] ?? 'Active',
             'Last Login': new Date().toISOString(),
-            ...(userAccount.client_ID ? { client_ID: userAccount.client_ID } : {}),
+            ...preservedAccountLinks(userAccount),
           }, {
             strictWriteAck: true,
             operationName: 'last login update',
@@ -208,7 +218,7 @@ export class AuthController {
             'Associated Profile': userAccount['Associated Profile'],
             'Account Status': userAccount['Account Status'] ?? 'Active',
             'Last Login': new Date().toISOString(),
-            ...(userAccount.client_ID ? { client_ID: userAccount.client_ID } : {}),
+            ...preservedAccountLinks(userAccount),
           }, {
             strictWriteAck: true,
             operationName: 'last login update',

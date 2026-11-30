@@ -374,6 +374,26 @@ describe('n8nClient.postUserAccount strict write acknowledgement', () => {
     mockFetch.mockReset();
   });
 
+  it('leaves Kam_ID off a last-login update that does not mention it', async () => {
+    mockFetch.mockResolvedValue(responseOf(JSON.stringify({ success: true, id: 'recKAM' })) as never);
+
+    await n8nClient.postUserAccount({
+      id: 'recKAM',
+      Username: 'kam@example.com',
+      Password: 'hashed',
+      Role: 'kam',
+      'Last Login': '2026-11-30T08:00:00.000Z',
+      'Account Status': 'Active',
+    });
+
+    const [, requestInit] = mockFetch.mock.calls[0] as [string, { body: string }];
+    const body = JSON.parse(requestInit.body) as Record<string, unknown>;
+    expect(body).not.toHaveProperty('Kam_ID');
+    expect(body).not.toHaveProperty('NBFC_ID');
+    expect(body).not.toHaveProperty('CreditTeam_ID');
+    expect(body).not.toHaveProperty('client_ID');
+  });
+
   it('fails strict Last Login updates when add-user webhook returns an empty response', async () => {
     mockFetch.mockResolvedValue(responseOf('') as never);
 
