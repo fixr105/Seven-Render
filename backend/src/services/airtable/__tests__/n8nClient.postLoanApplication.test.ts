@@ -325,6 +325,50 @@ describe('n8nClient.buildLoanApplicationPayload formData fallbacks', () => {
   });
 });
 
+describe('n8nClient dealer writes', () => {
+  beforeEach(() => {
+    mockFetch.mockReset();
+  });
+
+  it('sends KYC Verified as the TRUE text Airtable stores', async () => {
+    mockFetch.mockResolvedValue(responseOf(JSON.stringify({ success: true, id: 'recKYC' })) as never);
+
+    await n8nClient.postClientKyc({
+      'Client ID': 'USER-1',
+      'KYC Verified': true,
+      'KYC Verified Date': '',
+    });
+
+    const [, requestInit] = mockFetch.mock.calls[0] as [string, { body: string }];
+    const body = JSON.parse(requestInit.body) as Record<string, unknown>;
+    expect(body['KYC Verified']).toBe('TRUE');
+    expect(body['KYC Verified Date']).toBeUndefined();
+  });
+
+  it('saves a client through the Airtable write webhook', async () => {
+    mockFetch.mockResolvedValue(responseOf(JSON.stringify({ ok: true, id: 'recCLIENT', fields: {} })) as never);
+
+    await n8nClient.postClient({
+      id: 'recCLIENT',
+      'Client ID': 'USER-1',
+      'Client Name': 'Acme',
+      'Commission Rate': 0,
+      'Form Categories': 'Personal',
+    });
+
+    const [url, requestInit] = mockFetch.mock.calls[0] as [string, { body: string }];
+    expect(url).toContain('/webhook/airtable_write');
+    const body = JSON.parse(requestInit.body) as { table: string; record_id: string; fields: Record<string, unknown> };
+    expect(body.table).toBe('Clients');
+    expect(body.record_id).toBe('recCLIENT');
+    expect(body.fields['Client Name']).toBe('Acme');
+    expect(body.fields['Commission Rate']).toBe('0');
+    expect(body.fields['Form Categories']).toBeUndefined();
+    expect(body.fields['Assigned Products']).toBeUndefined();
+    expect(body.fields.id).toBeUndefined();
+  });
+});
+
 describe('n8nClient.postUserAccount strict write acknowledgement', () => {
   beforeEach(() => {
     mockFetch.mockReset();

@@ -520,7 +520,8 @@ class ApiService {
 
       if (!response.ok) {
         const errorCode = typeof data?.code === 'string' ? data.code : undefined;
-        if (response.status >= 500) {
+        const stepFailed = data?.error_type === 'STEP_FAILED';
+        if (response.status >= 500 && !stepFailed) {
           return retryUnavailable({
             success: false,
             error: 'Server is temporarily unavailable. Please retry.',

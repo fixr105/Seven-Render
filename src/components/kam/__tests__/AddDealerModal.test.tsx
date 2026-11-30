@@ -125,6 +125,33 @@ describe('AddDealerModal', () => {
     expect(screen.getByRole('textbox', { name: 'Primary Contact Name' })).toHaveValue('Acme');
   });
 
+  it('shows the GST mismatch that keeps Next disabled on the business step', async () => {
+    const user = userEvent.setup();
+    render(<AddDealerModal isOpen onClose={() => {}} />);
+    await fillAccount(user);
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+
+    await user.type(screen.getByRole('textbox', { name: 'Dealer Contact' }), '9043963606');
+    await user.type(screen.getByRole('textbox', { name: 'Dealer PAN' }), 'GUFPS3547K');
+    await user.type(screen.getByRole('textbox', { name: 'GST Number' }), '29AAAAA0000A1Z5');
+
+    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+    expect(screen.getByText('GST number does not match the dealer PAN')).toBeInTheDocument();
+  });
+
+  it('accepts a mobile number typed with a leading zero on the business step', async () => {
+    const user = userEvent.setup();
+    render(<AddDealerModal isOpen onClose={() => {}} />);
+    await fillAccount(user);
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+
+    await user.type(screen.getByRole('textbox', { name: 'Dealer Contact' }), '09876543210');
+    await user.type(screen.getByRole('textbox', { name: 'Dealer PAN' }), 'GUFPS3547K');
+
+    expect(screen.getByRole('textbox', { name: 'Dealer Contact' })).toHaveValue('9876543210');
+    expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled();
+  });
+
   it('copies the client name until that field is edited', async () => {
     const user = userEvent.setup();
     render(<AddDealerModal isOpen onClose={() => {}} />);

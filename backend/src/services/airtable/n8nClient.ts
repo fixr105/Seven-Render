@@ -12,7 +12,7 @@ import { n8nConfig } from '../../config/airtable.js';
 import { N8nGetResponse, UserAccount } from '../../types/entities.js';
 import { getWebhookUrl, TABLE_NAMES } from '../../config/webhookConfig.js';
 import { cacheService } from './cache.service.js';
-import { n8nEndpoints, getTableToGetWebhookPath, legacyWebhook } from './n8nEndpoints.js';
+import { AIRTABLE_TABLE_NAMES, n8nEndpoints, getTableToGetWebhookPath, legacyWebhook } from './n8nEndpoints.js';
 import { mapLoanStatusForAirtablePost } from '../../utils/loanApplicationAirtableStatus.js';
 import {
   LOAN_APPLICATION_AIRTABLE_COLUMNS,
@@ -344,6 +344,11 @@ class N8nResponseParser {
 const responseParser = new N8nResponseParser();
 
 let _warnedNbfcPostUrlMissing = false;
+
+function kycVerifiedText(value: unknown): 'TRUE' | 'FALSE' {
+  if (value === true || value === 'TRUE' || value === 'true' || value === 'True') return 'TRUE';
+  return 'FALSE';
+}
 
 export class N8nClient {
   /**
@@ -1519,7 +1524,8 @@ export class N8nClient {
   }
 
   async postClient(data: Record<string, any>) {
-    console.log('[postClient] Webhook URL:', n8nConfig.postClientUrl);
+    console.log('[postClient] Webhook URL:', legacyWebhook('airtable_write'));
+    const commission = data['Commission Rate'] ?? data.commissionRate;
     
     const clientData: Record<string, any> = {
       ...(typeof data.id === 'string' && data.id.startsWith('rec') ? { id: data.id } : {}),
@@ -1528,24 +1534,30 @@ export class N8nClient {
       'Primary Contact Name': data['Primary Contact Name'] || data.primaryContactName || '',
       'Contact Email / Phone': data['Contact Email / Phone'] || data.contactEmailPhone || '',
       'Assigned KAM': data['Assigned KAM'] || data.assignedKAM || '',
-      'Assigned Products': data['Assigned Products'] ?? data.assignedProducts ?? '',
       'Enabled Modules': data['Enabled Modules'] || data.enabledModules || '',
-      'Commission Rate': data['Commission Rate'] ?? data.commissionRate ?? '',
       'Status': data['Status'] || data.status || 'Active',
-      'Form Categories': data['Form Categories'] || data.formCategories || '',
       Products: data.Products ?? data.products ?? '',
     };
+    if (commission != null && commission !== '') {
+      clientData['Commission Rate'] = String(commission);
+    }
     if (data['Client KYC'] !== undefined) {
       clientData['Client KYC'] = data['Client KYC'];
     }
     
+    const recordId = typeof clientData.id === 'string' ? clientData.id : '';
+    delete clientData.id;
     console.log('[postClient] Calling postData', {
-      hasRecordId: typeof clientData.id === 'string',
+      hasRecordId: recordId !== '',
       clientId: clientData['Client ID'] || '',
     });
     
     try {
-      const result = await this.postData(n8nConfig.postClientUrl, clientData);
+      const result = await this.postData(legacyWebhook('airtable_write'), {
+        table: AIRTABLE_TABLE_NAMES.CLIENTS,
+        ...(recordId ? { record_id: recordId } : {}),
+        fields: clientData,
+      });
       console.log('[postClient] postData completed', {
         hasError: Boolean(result && result.error),
       });
@@ -1594,8 +1606,7 @@ export class N8nClient {
       'Client ID': data['Client ID'] || '',
       'Login Email': data['Login Email'] || '',
       Status: data.Status || 'Active',
-      'KYC Verified': data['KYC Verified'] === true,
-      'KYC Verified Date': data['KYC Verified Date'] || '',
+      'KYC Verified': kycVerifiedText(data['KYC Verified']),
       'Dealer ID': data['Dealer ID'] || '',
       'Trade Name': data['Trade Name'] || '',
       'Dealer Name': data['Dealer Name'] || '',
@@ -1615,6 +1626,8 @@ export class N8nClient {
       Notes: data.Notes || '',
       'Client Link': Array.isArray(data['Client Link']) ? data['Client Link'] : [],
     };
+    const verifiedDate = typeof data['KYC Verified Date'] === 'string' ? data['KYC Verified Date'].trim() : '';
+    if (verifiedDate) kycData['KYC Verified Date'] = verifiedDate;
     const result = await this.postData(n8nConfig.postClientKycUrl, kycData, 3, {
       operationName: 'client kyc sync',
     });

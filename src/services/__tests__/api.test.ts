@@ -7,6 +7,59 @@ describe('apiService request logical success handling', () => {
     vi.unstubAllEnvs();
   });
 
+  it('returns a dealer step failure without retrying the create', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 502,
+      statusText: 'Bad Gateway',
+      headers: new Headers({ 'content-type': 'application/json' }),
+      text: async () => JSON.stringify({
+        success: false,
+        error_type: 'STEP_FAILED',
+        step: 'B',
+        error: 'Field "KYC Verified" cannot accept the provided value',
+        resume: { clientId: 'USER-1', clientRecordId: 'recCLIENT', kycRecordId: '' },
+      }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await apiService.createDealer({
+      clientName: 'ACME',
+      primaryContactName: 'ACME',
+      email: 'acme@example.com',
+      password: 'Secret123',
+      enabledModules: ['M1'],
+      products: 'LP012',
+      commissionRate: 0,
+      status: 'Active',
+      kyc: {
+        tradeName: 'ACME',
+        dealerName: 'ACME',
+        dealerContact: '9000000001',
+        gstNumber: '',
+        dealerPan: 'ABCDE1234F',
+        kycVerified: true,
+        kycVerifiedDate: '2026-11-18',
+        notes: '',
+        address: 'Probe address',
+        city: 'Bengaluru',
+        state: 'Karnataka',
+        pincode: '560001',
+        bankName: 'State Bank of India',
+        accountNumber: '123456789012',
+        ifsc: 'SBIN0000001',
+        nameInBank: 'ACME',
+        selectedDealerDisplay: 'ACME',
+      },
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(result.success).toBe(false);
+    expect(result.error_type).toBe('STEP_FAILED');
+    expect(result.step).toBe('B');
+    expect(result.error).toContain('KYC Verified');
+  });
+
   it('maps HTTP 200 with success:false body to failure', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,

@@ -104,6 +104,17 @@ function nameError(value: string, label: string): string | null {
   return value.trim().length >= 2 ? null : `${label} must be at least 2 characters`;
 }
 
+function digitsForMobile(value: string): string {
+  const digits = value.replace(/\D/g, '');
+  if (digits.length === 12 && digits.startsWith('91')) return digits.slice(2);
+  if (digits.length === 11 && digits.startsWith('0')) return digits.slice(1);
+  return digits.slice(0, 10);
+}
+
+function alnum(value: string, max: number): string {
+  return value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, max);
+}
+
 function stepErrors(form: FormState, step: number): Record<string, string> {
   const errors: Record<string, string> = {};
   if (step === 0) {
@@ -131,7 +142,9 @@ function stepErrors(form: FormState, step: number): Record<string, string> {
     if (!PAN_PATTERN.test(form.dealerPan.trim().toUpperCase())) errors.dealerPan = 'Dealer PAN must be a 10-character PAN';
     const gst = form.gstNumber.trim().toUpperCase();
     const pan = form.dealerPan.trim().toUpperCase();
-    if (gst && (!GSTIN_PATTERN.test(gst) || gst.slice(2, 12) !== pan)) {
+    if (gst && !GSTIN_PATTERN.test(gst)) {
+      errors.gstNumber = 'GST number must be a 15-character GSTIN';
+    } else if (gst && gst.slice(2, 12) !== pan) {
       errors.gstNumber = 'GST number does not match the dealer PAN';
     }
     if (form.kycVerified && (!/^\d{4}-\d{2}-\d{2}$/.test(form.kycVerifiedDate) || form.kycVerifiedDate > todayIsoDate())) {
@@ -226,6 +239,18 @@ export const AddDealerModal: React.FC<AddDealerModalProps> = ({ isOpen, onClose 
 
   const currentErrors = useMemo(() => stepErrors(form, step), [form, step]);
   const canAdvance = Object.keys(currentErrors).length === 0;
+  const fieldError = (field: string) => {
+    if (errors[field] && !currentErrors[field]) return errors[field];
+    const live = currentErrors[field];
+    if (!live) return undefined;
+    const value = form[field as keyof FormState];
+    const filled = typeof value === 'string'
+      ? value.trim().length > 0
+      : Array.isArray(value)
+        ? value.length > 0
+        : Boolean(value);
+    return filled ? live : undefined;
+  };
   const assignedKam = assignedKamLabel(user);
 
   const setField = (field: keyof FormState, value: string | boolean | string[]) => {
@@ -383,7 +408,7 @@ export const AddDealerModal: React.FC<AddDealerModalProps> = ({ isOpen, onClose 
             <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
             {step === 0 && (
               <div className="grid max-w-3xl gap-4">
-                <Input label="Client Name" aria-label="Client Name" required value={form.clientName} error={errors.clientName} onChange={(event) => onClientName(event.target.value)} onBlur={() => {
+                <Input label="Client Name" aria-label="Client Name" required value={form.clientName} error={fieldError('clientName')} onChange={(event) => onClientName(event.target.value)} onBlur={() => {
                   const fresh = stepErrors(formRef.current, 0);
                   setErrors((current) => {
                     const next = { ...current };
@@ -394,9 +419,9 @@ export const AddDealerModal: React.FC<AddDealerModalProps> = ({ isOpen, onClose 
                     return next;
                   });
                 }} />
-                <Input label="Primary Contact Name" aria-label="Primary Contact Name" required value={form.primaryContactName} error={errors.primaryContactName} onChange={(event) => onNameField('primaryContactName', event.target.value)} />
-                <Input label="Login Email" aria-label="Login Email" required type="email" value={form.email} error={errors.email} onChange={(event) => setField('email', event.target.value)} />
-                <Input label="Password" aria-label="Password" required type={showPassword ? 'text' : 'password'} value={form.password} error={errors.password} helperText="8–72 characters, with a letter and a digit." onChange={(event) => setField('password', event.target.value)} />
+                <Input label="Primary Contact Name" aria-label="Primary Contact Name" required value={form.primaryContactName} error={fieldError('primaryContactName')} onChange={(event) => onNameField('primaryContactName', event.target.value)} />
+                <Input label="Login Email" aria-label="Login Email" required type="email" value={form.email} error={fieldError('email')} onChange={(event) => setField('email', event.target.value)} />
+                <Input label="Password" aria-label="Password" required type={showPassword ? 'text' : 'password'} value={form.password} error={fieldError('password')} helperText="8–72 characters, with a letter and a digit." onChange={(event) => setField('password', event.target.value)} />
                 <Button type="button" variant="tertiary" onClick={() => setShowPassword((current) => !current)}>{showPassword ? 'Hide password' : 'Show password'}</Button>
                 <fieldset>
                   <legend className="mb-1 text-sm font-medium">Enabled Modules</legend>
@@ -417,10 +442,10 @@ export const AddDealerModal: React.FC<AddDealerModalProps> = ({ isOpen, onClose 
                       </label>
                     ))}
                   </div>
-                  {errors.enabledModules && <p className="mt-1 text-sm text-error">{errors.enabledModules}</p>}
+                  {fieldError('enabledModules') && <p className="mt-1 text-sm text-error">{fieldError('enabledModules')}</p>}
                 </fieldset>
-                <Select label="Products" aria-label="Products" required options={[{ value: '', label: 'Select a product' }, ...products]} value={form.products} error={errors.products} onChange={(event) => setField('products', event.target.value)} />
-                <Input label="Commission Rate" aria-label="Commission Rate" required value={form.commissionRate} error={errors.commissionRate} onChange={(event) => setField('commissionRate', event.target.value)} />
+                <Select label="Products" aria-label="Products" required options={[{ value: '', label: 'Select a product' }, ...products]} value={form.products} error={fieldError('products')} onChange={(event) => setField('products', event.target.value)} />
+                <Input label="Commission Rate" aria-label="Commission Rate" required value={form.commissionRate} error={fieldError('commissionRate')} onChange={(event) => setField('commissionRate', event.target.value)} />
                 <Input label="Status" aria-label="Status" value="Active" readOnly />
                 <Input label="Assigned KAM" aria-label="Assigned KAM" value={assignedKam} readOnly />
               </div>
@@ -428,17 +453,17 @@ export const AddDealerModal: React.FC<AddDealerModalProps> = ({ isOpen, onClose 
 
             {step === 1 && (
               <div className="grid max-w-3xl gap-4">
-                <Input label="Trade Name" aria-label="Trade Name" required value={form.tradeName} error={errors.tradeName} onChange={(event) => onNameField('tradeName', event.target.value)} />
-                <Input label="Dealer Name" aria-label="Dealer Name" required value={form.dealerName} error={errors.dealerName} onChange={(event) => onNameField('dealerName', event.target.value)} />
-                <Input label="Dealer Contact" aria-label="Dealer Contact" required value={form.dealerContact} error={errors.dealerContact} onChange={(event) => setField('dealerContact', event.target.value.replace(/\D/g, '').slice(0, 10))} />
-                <Input label="Dealer PAN" aria-label="Dealer PAN" required value={form.dealerPan} error={errors.dealerPan} onChange={(event) => setField('dealerPan', event.target.value.toUpperCase())} />
-                <Input label="GST Number" aria-label="GST Number" value={form.gstNumber} error={errors.gstNumber} onChange={(event) => setField('gstNumber', event.target.value.toUpperCase())} />
+                <Input label="Trade Name" aria-label="Trade Name" required value={form.tradeName} error={fieldError('tradeName')} onChange={(event) => onNameField('tradeName', event.target.value)} />
+                <Input label="Dealer Name" aria-label="Dealer Name" required value={form.dealerName} error={fieldError('dealerName')} onChange={(event) => onNameField('dealerName', event.target.value)} />
+                <Input label="Dealer Contact" aria-label="Dealer Contact" required value={form.dealerContact} error={fieldError('dealerContact')} onChange={(event) => setField('dealerContact', digitsForMobile(event.target.value))} />
+                <Input label="Dealer PAN" aria-label="Dealer PAN" required value={form.dealerPan} error={fieldError('dealerPan')} onChange={(event) => setField('dealerPan', alnum(event.target.value, 10))} />
+                <Input label="GST Number" aria-label="GST Number" value={form.gstNumber} error={fieldError('gstNumber')} onChange={(event) => setField('gstNumber', alnum(event.target.value, 15))} />
                 <label className="flex items-center gap-2 text-sm">
                   <input type="checkbox" checked={form.kycVerified} onChange={(event) => setField('kycVerified', event.target.checked)} />
                   KYC Verified
                 </label>
                 {form.kycVerified && (
-                  <Input label="KYC Verified Date" aria-label="KYC Verified Date" type="date" value={form.kycVerifiedDate} error={errors.kycVerifiedDate} onChange={(event) => setField('kycVerifiedDate', event.target.value)} />
+                  <Input label="KYC Verified Date" aria-label="KYC Verified Date" type="date" value={form.kycVerifiedDate} error={fieldError('kycVerifiedDate')} onChange={(event) => setField('kycVerifiedDate', event.target.value)} />
                 )}
                 <Input label="Notes" aria-label="Notes" value={form.notes} onChange={(event) => setField('notes', event.target.value)} />
               </div>
@@ -446,21 +471,21 @@ export const AddDealerModal: React.FC<AddDealerModalProps> = ({ isOpen, onClose 
 
             {step === 2 && (
               <div className="grid max-w-3xl gap-4">
-                <Input label="Dealer Address" aria-label="Dealer Address" required value={form.address} error={errors.address} onChange={(event) => setField('address', event.target.value)} />
-                <Input label="Dealer City" aria-label="Dealer City" required value={form.city} error={errors.city} onChange={(event) => setField('city', event.target.value)} />
-                <Select label="Dealer State" aria-label="Dealer State" required options={[{ value: '', label: 'Select a state' }, ...STATE_OPTIONS]} value={form.state} error={errors.state} onChange={(event) => setField('state', event.target.value)} />
-                <Input label="Dealer Pincode" aria-label="Dealer Pincode" required value={form.pincode} error={errors.pincode} onChange={(event) => setField('pincode', event.target.value.replace(/\D/g, '').slice(0, 6))} />
+                <Input label="Dealer Address" aria-label="Dealer Address" required value={form.address} error={fieldError('address')} onChange={(event) => setField('address', event.target.value)} />
+                <Input label="Dealer City" aria-label="Dealer City" required value={form.city} error={fieldError('city')} onChange={(event) => setField('city', event.target.value)} />
+                <Select label="Dealer State" aria-label="Dealer State" required options={[{ value: '', label: 'Select a state' }, ...STATE_OPTIONS]} value={form.state} error={fieldError('state')} onChange={(event) => setField('state', event.target.value)} />
+                <Input label="Dealer Pincode" aria-label="Dealer Pincode" required value={form.pincode} error={fieldError('pincode')} onChange={(event) => setField('pincode', event.target.value.replace(/\D/g, '').slice(0, 6))} />
               </div>
             )}
 
             {step === 3 && (
               <div className="grid max-w-3xl gap-4">
-                <Input label="Dealer Bank Name" aria-label="Dealer Bank Name" required value={form.bankName} error={errors.bankName} onChange={(event) => setField('bankName', event.target.value)} />
-                <Input label="Dealer Account Number" aria-label="Dealer Account Number" required type={showAccount ? 'text' : 'password'} value={form.accountNumber} error={errors.accountNumber} onChange={(event) => setField('accountNumber', event.target.value.replace(/\D/g, '').slice(0, 18))} />
-                <Input label="Confirm Account Number" aria-label="Confirm Account Number" required type={showAccount ? 'text' : 'password'} value={form.accountConfirm} error={errors.accountConfirm} onChange={(event) => setField('accountConfirm', event.target.value.replace(/\D/g, '').slice(0, 18))} />
+                <Input label="Dealer Bank Name" aria-label="Dealer Bank Name" required value={form.bankName} error={fieldError('bankName')} onChange={(event) => setField('bankName', event.target.value)} />
+                <Input label="Dealer Account Number" aria-label="Dealer Account Number" required type={showAccount ? 'text' : 'password'} value={form.accountNumber} error={fieldError('accountNumber')} onChange={(event) => setField('accountNumber', event.target.value.replace(/\D/g, '').slice(0, 18))} />
+                <Input label="Confirm Account Number" aria-label="Confirm Account Number" required type={showAccount ? 'text' : 'password'} value={form.accountConfirm} error={fieldError('accountConfirm')} onChange={(event) => setField('accountConfirm', event.target.value.replace(/\D/g, '').slice(0, 18))} />
                 <Button type="button" variant="tertiary" onClick={() => setShowAccount((current) => !current)}>{showAccount ? 'Hide account number' : 'Show account number'}</Button>
-                <Input label="Dealer IFSC" aria-label="Dealer IFSC" required value={form.ifsc} error={errors.ifsc} onChange={(event) => setField('ifsc', event.target.value.toUpperCase())} />
-                <Input label="Name in Bank" aria-label="Name in Bank" required value={form.nameInBank} error={errors.nameInBank} onChange={(event) => onNameField('nameInBank', event.target.value)} />
+                <Input label="Dealer IFSC" aria-label="Dealer IFSC" required value={form.ifsc} error={fieldError('ifsc')} onChange={(event) => setField('ifsc', event.target.value.toUpperCase())} />
+                <Input label="Name in Bank" aria-label="Name in Bank" required value={form.nameInBank} error={fieldError('nameInBank')} onChange={(event) => onNameField('nameInBank', event.target.value)} />
                 <section aria-label="Review" className="rounded border border-sf-border bg-sf-soft p-4 text-sm">
                   <h3 className="mb-2 font-semibold">Review</h3>
                   <p>Client: {form.clientName}</p>
