@@ -107,6 +107,24 @@ describe('AddDealerModal', () => {
     await waitFor(() => expect(next).toBeEnabled());
   });
 
+  it('drops the two-character error on both names once the client name is long enough', async () => {
+    const user = userEvent.setup();
+    render(<AddDealerModal isOpen onClose={() => {}} />);
+
+    const client = screen.getByRole('textbox', { name: 'Client Name' });
+    await user.type(client, 'A');
+    await user.tab();
+
+    expect(screen.getByText('Client name must be at least 2 characters')).toBeInTheDocument();
+    expect(screen.getByText('Primary contact name must be at least 2 characters')).toBeInTheDocument();
+
+    await user.type(client, 'cme');
+
+    expect(screen.queryByText('Client name must be at least 2 characters')).not.toBeInTheDocument();
+    expect(screen.queryByText('Primary contact name must be at least 2 characters')).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Primary Contact Name' })).toHaveValue('Acme');
+  });
+
   it('copies the client name until that field is edited', async () => {
     const user = userEvent.setup();
     render(<AddDealerModal isOpen onClose={() => {}} />);

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { STATE_BY_CODE } from '../../lib/indiaStateCodes';
 import { apiService } from '../../services/api';
@@ -189,6 +189,8 @@ export const AddDealerModal: React.FC<AddDealerModalProps> = ({ isOpen, onClose 
   const { user } = useAuth();
   const [step, setStep] = useState(0);
   const [form, setForm] = useState<FormState>(emptyForm);
+  const formRef = useRef(form);
+  formRef.current = form;
   const [edited, setEdited] = useState<Record<NameField, boolean>>({
     primaryContactName: false,
     tradeName: false,
@@ -241,6 +243,15 @@ export const AddDealerModal: React.FC<AddDealerModalProps> = ({ isOpen, onClose 
       const next = { ...current, clientName: value };
       for (const field of NAME_FIELDS) {
         if (!edited[field]) next[field] = value;
+      }
+      return next;
+    });
+    if (value.trim().length < 2) return;
+    setErrors((current) => {
+      const next = { ...current };
+      delete next.clientName;
+      for (const field of NAME_FIELDS) {
+        if (!edited[field]) delete next[field];
       }
       return next;
     });
@@ -372,7 +383,17 @@ export const AddDealerModal: React.FC<AddDealerModalProps> = ({ isOpen, onClose 
             <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
             {step === 0 && (
               <div className="grid max-w-3xl gap-4">
-                <Input label="Client Name" aria-label="Client Name" required value={form.clientName} error={errors.clientName} onChange={(event) => onClientName(event.target.value)} onBlur={() => setErrors((current) => ({ ...current, ...stepErrors(form, 0) }))} />
+                <Input label="Client Name" aria-label="Client Name" required value={form.clientName} error={errors.clientName} onChange={(event) => onClientName(event.target.value)} onBlur={() => {
+                  const fresh = stepErrors(formRef.current, 0);
+                  setErrors((current) => {
+                    const next = { ...current };
+                    for (const key of ['clientName', 'primaryContactName', 'email', 'password', 'enabledModules', 'products', 'commissionRate']) {
+                      if (fresh[key]) next[key] = fresh[key];
+                      else delete next[key];
+                    }
+                    return next;
+                  });
+                }} />
                 <Input label="Primary Contact Name" aria-label="Primary Contact Name" required value={form.primaryContactName} error={errors.primaryContactName} onChange={(event) => onNameField('primaryContactName', event.target.value)} />
                 <Input label="Login Email" aria-label="Login Email" required type="email" value={form.email} error={errors.email} onChange={(event) => setField('email', event.target.value)} />
                 <Input label="Password" aria-label="Password" required type={showPassword ? 'text' : 'password'} value={form.password} error={errors.password} helperText="8–72 characters, with a letter and a digit." onChange={(event) => setField('password', event.target.value)} />
