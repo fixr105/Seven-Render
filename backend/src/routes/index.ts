@@ -28,6 +28,7 @@ import usersRoutes from './users.routes.js';
 import documentsRoutes from './documents.routes.js';
 import publicRoutes from './public.routes.js';
 import configRoutes from './config.routes.js';
+import bureauRoutes from './bureau.routes.js';
 import { n8nEndpoints } from '../services/airtable/n8nEndpoints.js';
 
 const router = Router();
@@ -237,6 +238,7 @@ router.use('/form-categories', apiRateLimiter, formCategoryRoutes);
   router.use('/queries', apiRateLimiter, queriesRoutes); // Threaded queries routes
   router.use('/notifications', apiRateLimiter, notificationsRoutes); // Notifications routes
   router.use('/config', apiRateLimiter, configRoutes); // Cached n8n-synced config (e.g. CIBIL rate matrix)
+  router.use('/bureau', apiRateLimiter, bureauRoutes); // Backend-owned bureau soft pull (CRIF)
 router.use('/', apiRateLimiter, productsRoutes); // Products routes (loan-products, nbfc-partners)
 router.use('/', apiRateLimiter, usersRoutes); // Users routes (kam-users, user-accounts)
 router.use('/', apiRateLimiter, auditRoutes); // Audit routes (mounted at root for /loan-applications/:id/audit-log)

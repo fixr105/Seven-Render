@@ -436,7 +436,9 @@ class ApiService {
       const isDocumentUpload = endpoint.includes('/documents/upload');
       const isDoPdfStore = endpoint.includes('/do-pdf/store');
       const isPanLookupRequest =
-        endpoint.includes('/client/pan-lookup') || endpoint.includes('/pan-lookup');
+        endpoint.includes('/client/pan-lookup') ||
+        endpoint.includes('/pan-lookup') ||
+        endpoint.includes('/bureau/softpull');
       const timeoutMs = isAuthRequest ? 120000
         : isAuthMe ? 90000
         : isPanLookupRequest ? 150000
@@ -1636,6 +1638,18 @@ class ApiService {
       method: 'POST',
       body: JSON.stringify(body),
     });
+  }
+
+  /** Backend-owned bureau soft pull (CRIF). The backend enforces consent + cache; the browser never calls the bureau. */
+  async bureauSoftpull(body: Record<string, unknown>): Promise<ApiResponse<Record<string, unknown>>> {
+    return this.request('/bureau/softpull', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  }
+
+  async bureauProvider(): Promise<ApiResponse<{ ok: boolean; provider: string; cache_days: number }>> {
+    return this.request('/bureau/provider', { method: 'GET' });
   }
 
   async storeGeneratedDoPdf(body: {
