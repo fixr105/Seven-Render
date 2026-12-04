@@ -232,7 +232,38 @@ export type QualifyResponse = {
 /** Fresh bureau pulls can take a long time — default 60s. */
 export const QUALIFY_TIMEOUT_MS = 60_000;
 
-export async function qualifyApplicant(payload: Record<string, unknown>): Promise<QualifyResponse> {
+export type BureauProvider = 'experian' | 'crif';
+
+let bureauProviderCache: { at: number; value: BureauProvider } | null = null;
+const BUREAU_PROVIDER_TTL_MS = 60_000;
+
+/**
+ * Which bureau the system is on. Read from Config `bureau_provider` via the backend so the
+ * switch is a single Airtable row, never a deploy. Defaults to experian (legacy /engine/qualify).
+ */
+export async function loadBureauProvider(force = false): Promise<BureauProvider> {
+  if (!force && bureauProviderCache && Date.now() - bureauProviderCache.at < BUREAU_PROVIDER_TTL_MS) {
+    return bureauProviderCache.value;
+  }
+  let value: BureauProvider = 'experian';
+  try {
+    const res = await apiService.bureauProvider();
+    const p = String(res.data?.provider ?? '').toLowerCase();
+    if (p === 'crif') value = 'crif';
+  } catch {
+    // Backend unreachable → legacy path, never a hard stop.
+  }
+  bureauProviderCache = { at: Date.now(), value };
+  return value;
+}
+
+/** Test seam. */
+export function __setBureauProviderForTests(p: BureauProvider | null): void {
+  bureauProviderCache = p ? { at: Date.now(), value: p } : null;
+}
+
+/** Legacy path: the n8n `/engine/qualify` webhook (Experian via bureau_url). */
+export async function qualifyApplicantViaEngine(payload: Record<string, unknown>): Promise<QualifyResponse> {
   const raw = await postJson<unknown>(
     '/engine/qualify',
     {
@@ -242,6 +273,32 @@ export async function qualifyApplicant(payload: Record<string, unknown>): Promis
     { timeoutMs: QUALIFY_TIMEOUT_MS }
   );
   return normalizeQualifyPayload(raw);
+}
+
+/** CRIF path: backend `/api/bureau/softpull` (consent + 30-day cache enforced server-side). */
+export async function qualifyApplicantViaCrif(payload: Record<string, unknown>): Promise<QualifyResponse> {
+  const res = await apiService.bureauSoftpull(payload);
+  if (res.data && typeof res.data === 'object') {
+    return normalizeQualifyPayload(res.data);
+  }
+  // The backend answers 200 with the QualifyResponse body; a transport failure lands here.
+  return normalizeQualifyPayload({
+    ok: false,
+    state: 'BUREAU_ERROR',
+    error: res.error || 'Bureau check failed.',
+    provider: 'crif_v1',
+  });
+}
+
+/**
+ * The one bureau entry point for the wizard and PostSubmitEngineFlow.
+ * Same payload, same QualifyResponse shape whichever provider Config names —
+ * so autofill, bureauGuard, getPricing and the qualify gate all keep working.
+ */
+export async function qualifyApplicant(payload: Record<string, unknown>): Promise<QualifyResponse> {
+  const provider = await loadBureauProvider();
+  if (provider === 'crif') return qualifyApplicantViaCrif(payload);
+  return qualifyApplicantViaEngine(payload);
 }
 
 /**

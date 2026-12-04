@@ -8,6 +8,8 @@ export type BreOperator = (typeof BRE_OPERATORS)[number];
 
 export interface LenderBreCheckpoint {
   userId: string;
+  /** NBFC Partner display name on the row (e.g. "Fintree"). Optional; used to scope rules to a lender. */
+  lenderName?: string;
   parameter: string;
   rejectionCode: string;
   operator: BreOperator;
@@ -69,8 +71,16 @@ export function normalizeCheckpointRecord(raw: unknown): LenderBreCheckpoint | n
   const operatorRaw = String(readField(fields, 'Operator', 'operator') ?? '').trim();
   if (!parameter || !rejectionCode || !isBreOperator(operatorRaw)) return null;
 
+  const lenderRaw = readField(fields, 'NBFC Partner', 'nbfc_partner', 'Lender Name', 'lenderName');
+  const lenderName = Array.isArray(lenderRaw)
+    ? String((lenderRaw[0] as Record<string, unknown> | string | undefined) && typeof lenderRaw[0] === 'object'
+        ? (lenderRaw[0] as Record<string, unknown>).name ?? ''
+        : lenderRaw[0] ?? '').trim()
+    : String(lenderRaw ?? '').trim();
+
   return {
     userId,
+    ...(lenderName ? { lenderName } : {}),
     parameter,
     rejectionCode,
     operator: operatorRaw,
