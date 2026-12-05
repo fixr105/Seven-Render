@@ -17,6 +17,9 @@ type ActionBarProps = {
   disabledReason?: string | null;
   hideBack?: boolean;
   hideSave?: boolean;
+  /** Draw attention to Save draft (pulsing ring) and explain why, e.g. "Save a draft to enable Video KYC". */
+  saveHighlight?: boolean;
+  saveHint?: string | null;
 };
 
 export const ActionBar: React.FC<ActionBarProps> = ({
@@ -32,12 +35,17 @@ export const ActionBar: React.FC<ActionBarProps> = ({
   disabledReason,
   hideBack = false,
   hideSave = false,
+  saveHighlight = false,
+  saveHint = null,
 }) => {
   return (
     <div className="sticky bottom-0 z-30 border-t border-dealer-border bg-dealer-surface">
       <div className="flex w-full flex-col gap-2 px-0 py-3">
         {primaryDisabled && disabledReason ? (
           <p className="text-[13px] leading-[18px] text-dealer-text-quiet">{disabledReason}</p>
+        ) : null}
+        {saveHighlight && saveHint ? (
+          <p className="text-[13px] leading-[18px] font-medium text-dealer-navy" data-testid="save-draft-hint">{saveHint}</p>
         ) : null}
         <div className="flex items-center justify-between gap-3">
           {hideBack ? (
@@ -54,14 +62,24 @@ export const ActionBar: React.FC<ActionBarProps> = ({
           )}
           <div className="flex items-center gap-2">
             {hideSave ? null : (
-              <button
-                type="button"
-                onClick={onSave}
-                disabled={saveDisabled}
-                className={`inline-flex h-11 min-w-11 items-center justify-center rounded-lg px-3 text-sm font-medium text-dealer-navy disabled:cursor-not-allowed disabled:opacity-50 ${focus}`}
-              >
-                Save draft
-              </button>
+              <span className="relative inline-flex">
+                {saveHighlight && !saveDisabled ? (
+                  <span
+                    aria-hidden
+                    data-testid="save-draft-pulse"
+                    className="pointer-events-none absolute inset-0 animate-ping rounded-lg border-2 border-dealer-navy opacity-60"
+                  />
+                ) : null}
+                <button
+                  type="button"
+                  onClick={onSave}
+                  disabled={saveDisabled}
+                  data-testid="save-draft-button"
+                  className={`relative inline-flex h-11 min-w-11 items-center justify-center rounded-lg px-3 text-sm font-medium text-dealer-navy disabled:cursor-not-allowed disabled:opacity-50 ${saveHighlight && !saveDisabled ? 'border border-dealer-navy bg-dealer-surface shadow-[0_0_0_4px_rgba(8,11,83,0.12)]' : ''} ${focus}`}
+                >
+                  Save draft
+                </button>
+              </span>
             )}
             <button
               type="button"

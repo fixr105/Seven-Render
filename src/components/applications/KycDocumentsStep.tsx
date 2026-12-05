@@ -385,8 +385,8 @@ export const KycDocumentsStep: React.FC<KycDocumentsStepProps> = ({
         </p>
       ) : null}
       {!fileId ? (
-        <p className="text-xs text-dealer-text-quiet" data-testid="vkyc-needs-file-id">
-          Save a draft first to enable Video KYC.
+        <p className="text-sm text-dealer-text" data-testid="vkyc-needs-file-id">
+          <span className="font-medium">Video KYC needs a file number.</span> Tap <span className="font-semibold text-dealer-navy">Save draft</span> below — this creates the file and the Video KYC button switches on. Nothing is sent to the customer yet.
         </p>
       ) : null}
     </div>
