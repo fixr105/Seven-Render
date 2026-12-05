@@ -32,7 +32,20 @@ describe('SubmitReadinessPanel helpers', () => {
       )
     ).toBe(true);
     expect(shouldPromptKamWait({}, { 'compliance.vkycDone': false })).toBe(true);
-    expect(shouldPromptKamWait({}, { 'compliance.vkycDone': 'true' })).toBe(false);
+    // Compliance is three items now: VKYC, loan agreement and eNACH all have to be confirmed.
+    expect(
+      shouldPromptKamWait(
+        {},
+        {
+          'compliance.vkycDone': 'true',
+          'compliance.loanAgreementSigned': 'true',
+          'compliance.enachDone': 'true',
+        }
+      )
+    ).toBe(false);
+    expect(
+      shouldPromptKamWait({}, { 'compliance.vkycDone': 'true' })
+    ).toBe(true);
   });
 });
 

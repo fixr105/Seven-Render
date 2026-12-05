@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveApplicationClientId } from './resolveApplicationClientId';
+import { resolveApplicationClientId } from '../resolveApplicationClientId';
 
 describe('resolveApplicationClientId', () => {
   it('returns clientId string when present', () => {

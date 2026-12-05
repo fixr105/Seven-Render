@@ -147,6 +147,17 @@ export class LoanController {
 
       // Strict mandatory field validation for non-draft submissions (must run before workflow)
       if (!saveAsDraft) {
+        // Config max_loan_amount is a real cap, not documentation. Empty row = no cap.
+        const { loadPolicyConfig, loanAmountRejection } = await import(
+          '../services/config/policyConfig.service.js'
+        );
+        const policy = await loadPolicyConfig();
+        const overCap = loanAmountRejection(finalRequestedAmount, policy);
+        if (overCap) {
+          res.status(400).json({ success: false, error: overCap, code: 'LOAN_AMOUNT_ABOVE_LIMIT' });
+          return;
+        }
+
         const { isB2cEvFormTemplate, validateB2cEvFormData } = await import(
           '../services/validation/b2cEvFormValidation.service.js'
         );

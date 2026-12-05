@@ -22,7 +22,7 @@ export class LedgerController {
 
       // Fetch only Commission Ledger table
       // Cache by default; bypass only on explicit Refresh (?forceRefresh=true)
-      const useCache = req.query.forceRefresh !== 'true';
+      const useCache = req.query?.forceRefresh !== 'true';
       let allLedgerEntries: any[] = [];
       try {
         allLedgerEntries = await n8nClient.fetchTable('Commission Ledger', useCache);

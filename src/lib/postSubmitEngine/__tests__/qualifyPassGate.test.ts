@@ -106,7 +106,9 @@ describe('decideQualifyAdvance', () => {
     );
     expect(decision.advance).toBe(false);
     if (decision.advance) throw new Error('expected reject');
-    expect(decision.reason).toMatch(/below minimum/i);
+    // Dealer-facing copy is deliberately neutral; it must never name the score or the lender.
+    expect(decision.reason).toBe('Does not meet current lending criteria');
+    expect(decision.reason).not.toMatch(/600|cibil|fintree/i);
   });
 });
 

@@ -74,13 +74,14 @@ describe('LedgerController - P0 Tests', () => {
 
       mockRequest = {
         user: clientUser,
+        query: {},
       };
 
       (mockN8nClientInstance.fetchTable as jest.MockedFunction<(tableName: string) => Promise<unknown[]>>).mockResolvedValue(mockCommissionLedger);
 
       await ledgerController.getClientLedger(mockRequest as Request, mockResponse as Response);
 
-      expect(mockN8nClientInstance.fetchTable).toHaveBeenCalledWith('Commission Ledger', false);
+      expect(mockN8nClientInstance.fetchTable).toHaveBeenCalledWith('Commission Ledger', true);
       expect(mockResponse.json).toHaveBeenCalledWith(expect.objectContaining({ success: true }));
       
       const responseCall = (mockResponse.json as jest.Mock).mock.calls[0][0] as {
@@ -117,7 +118,7 @@ describe('LedgerController - P0 Tests', () => {
         { ...mockCommissionLedger[0], 'Payout Amount': '10000' },
         { ...mockCommissionLedger[1], 'Payout Amount': '-3000', Client: 'CLIENT001' },
       ] as any;
-      mockRequest = { user: clientUser };
+      mockRequest = { user: clientUser, query: {} };
       (mockN8nClientInstance.fetchTable as jest.MockedFunction<(tableName: string) => Promise<unknown[]>>).mockResolvedValue(mixedLedger);
 
       await ledgerController.getClientLedger(mockRequest as Request, mockResponse as Response);
