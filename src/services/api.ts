@@ -125,6 +125,16 @@ export interface DashboardSummary {
     amount: number;
     status: string;
   }>;
+  pendingVkyc?: Array<{
+    id: string;
+    fileId: string;
+    borrowerName: string;
+    mobile: string;
+    status: string;
+    requestedAt: string;
+    link: string;
+    ageHours: number;
+  }>;
   pendingB2cActions?: Array<{
     applicationId: string;
     fileId: string;
@@ -1651,6 +1661,16 @@ class ApiService {
 
   async bureauProvider(): Promise<ApiResponse<{ ok: boolean; provider: string; cache_days: number }>> {
     return this.request('/bureau/provider', { method: 'GET' });
+  }
+
+  /** Dealer requested a Video KYC link → nudge the KAM (notification + dashboard). */
+  async notifyVkycRequested(body: { file_id: string; borrower_name: string; mobile: string }): Promise<ApiResponse<{ ok: boolean }>> {
+    return this.request('/vkyc/requested', { method: 'POST', body: JSON.stringify(body) });
+  }
+
+  /** Text the saved VKYC link to the customer on WhatsApp (backend → wa_send_text tool). */
+  async sendVkycLink(fileId: string): Promise<ApiResponse<{ ok: boolean; sent: boolean; reason?: string; error?: string }>> {
+    return this.request('/vkyc/send-link', { method: 'POST', body: JSON.stringify({ file_id: fileId }) });
   }
 
   /** Fintree lender journey — backend owns every toolbox call; this only moves JSON. */

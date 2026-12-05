@@ -1,3 +1,4 @@
+import { VkycShareButtons } from '../dealer-ui/VkycShareButtons';
 import React from 'react';
 import { CheckCircle2, Loader2 } from 'lucide-react';
 import type { VkycRow } from '../../lib/vkycLinks';
@@ -55,7 +56,7 @@ export const VideoKycCard: React.FC<VideoKycCardProps> = ({
       {status === 'Requested' ? (
         <div className="mt-4 flex items-center gap-2 text-sm text-dealer-text" data-testid="vkyc-waiting">
           <Loader2 className="h-4 w-4 animate-spin text-dealer-navy" aria-hidden />
-          Waiting for an officer…
+          Your KAM has been notified and will send the video link. You can carry on with the other steps.
         </div>
       ) : null}
 
@@ -70,6 +71,8 @@ export const VideoKycCard: React.FC<VideoKycCardProps> = ({
           >
             Join video call
           </a>
+          <p className="text-xs text-dealer-text-quiet">Customer with you? Open the call now. Otherwise send them the link:</p>
+          <VkycShareButtons mobile={row.mobile} borrowerName={row.borrower_name} link={row.link} fileId={row.file_id} compact />
           <p className="text-xs text-dealer-text-quiet">Keep this page open — status updates automatically.</p>
         </div>
       ) : null}

@@ -57,6 +57,16 @@ export async function fetchVkycByFileId(fileId: string): Promise<VkycRow | null>
   return mapVkycRecord(record);
 }
 
+/** Tell the KAM a link is needed. Best-effort: the row is the source of truth, this is the nudge. */
+async function notifyKamVkycRequested(fileId: string, borrowerName: string, mobile: string): Promise<void> {
+  try {
+    const { apiService } = await import('../services/api');
+    await apiService.notifyVkycRequested({ file_id: fileId, borrower_name: borrowerName, mobile });
+  } catch {
+    /* never block the dealer on a notification */
+  }
+}
+
 export async function requestVkyc(input: {
   fileId: string;
   mobile: string;
@@ -64,6 +74,7 @@ export async function requestVkyc(input: {
   existingRecordId?: string;
 }): Promise<VkycRow> {
   const now = new Date().toISOString();
+  void notifyKamVkycRequested(input.fileId, input.borrowerName, input.mobile);
   const baseFields: Record<string, unknown> = {
     file_id: input.fileId,
     mobile: input.mobile,
