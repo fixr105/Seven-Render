@@ -186,6 +186,19 @@ export function isFintreeRejected(fd: Record<string, unknown>): boolean {
   return s(fd, '_meta.fintree.decision') === 'rejected';
 }
 
+/**
+ * Seven's model: loan.amount (gross) = asset to dealer + PF + GPS. Fintree wants the pieces:
+ * asset_amount (= disbursal to dealer) and gps_charges from the file; it recomputes the gross itself.
+ */
+export function assetAndGpsFromForm(offer: { amount: number; pf: number }, fd: Record<string, unknown>): { asset_amount: number; gps_charges: number } {
+  const gps = n(fd, 'loan.gpsCharges');
+  const fromFile = n(fd, 'loan.disbursalAmount');
+  const derived = Math.max(0, Math.round(offer.amount - offer.pf - gps));
+  // Prefer the frozen calculator value when it agrees with the accepted offer (±1 for rounding); else derive.
+  const asset = fromFile > 0 && Math.abs(fromFile - derived) <= 1 ? fromFile : derived;
+  return { asset_amount: asset, gps_charges: gps };
+}
+
 /** Processing fee the dealer sees on the offer is a % incl. GST; Fintree wants the % too. */
 export function pfPercentFromOffer(offer: { pf: number; amount: number }, fd: Record<string, unknown>): number {
   const fromForm = n(fd, 'loan.processingFeePct') || n(fd, 'loan.processingFeePercent');

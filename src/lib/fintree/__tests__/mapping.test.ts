@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  borrowerFromForm, fintreeMetaPatch, formPatchFromLoanDetails, isFintreePending, isFintreeRejected,
+  assetAndGpsFromForm, borrowerFromForm, fintreeMetaPatch, formPatchFromLoanDetails, isFintreePending, isFintreeRejected,
   loanDetailsPrefillFromForm, missingBorrowerFields, pfPercentFromOffer, supportPersonFromForm,
 } from '../mapping';
 import { enginePhaseForResume, flaggedResumePhase } from '../../postSubmitEngine/resolveResumePhase';
@@ -49,6 +49,14 @@ describe('loan-details prefill (step 6)', () => {
   it('writes step-6 answers back so eNACH never asks again', () => {
     const patch = formPatchFromLoanDetails({ ...loanDetailsPrefillFromForm(fd), interest_rate: 28, loan_tenure: 24 });
     expect(patch['enach.accountNumber']).toBe('1234'); expect(patch['loan.interestRate']).toBe('28'); expect(patch['loan.tenureMonths']).toBe('24');
+  });
+});
+
+describe('asset + GPS for Fintree', () => {
+  it('asset = gross − PF − GPS, GPS from the file; frozen disbursal used when it agrees', () => {
+    expect(assetAndGpsFromForm({ amount: 162600, pf: 10500 }, { 'loan.gpsCharges': '2100', 'loan.disbursalAmount': '150000' })).toEqual({ asset_amount: 150000, gps_charges: 2100 });
+    expect(assetAndGpsFromForm({ amount: 162600, pf: 10500 }, { 'loan.gpsCharges': '2100', 'loan.disbursalAmount': '999' })).toEqual({ asset_amount: 150000, gps_charges: 2100 });
+    expect(assetAndGpsFromForm({ amount: 100000, pf: 7000 }, {})).toEqual({ asset_amount: 93000, gps_charges: 0 });
   });
 });
 

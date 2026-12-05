@@ -24,7 +24,7 @@ const base = (over: Partial<FintreeJourney>): FintreeJourney => ({
 const fd = {
   'borrower.customerName': 'Asha Rao', 'borrower.gender': 'Female', 'borrower.dob': '1990-05-17', 'borrower.fatherName': 'Ravi', 'borrower.mobile': '9876543210', 'borrower.pan': 'ABCDE1234F',
   'borrower.address.line1': '12 MG Rd', 'borrower.address.village': 'Pune', 'borrower.address.district': 'Pune', 'borrower.address.state': 'MH', 'borrower.address.pincode': '411001',
-  'loan.processingFeePct': '7',
+  'loan.processingFeePct': '7', 'loan.gpsCharges': '2100', 'loan.disbursalAmount': '137400',
 };
 
 describe('FintreeJourneyPanel', () => {
@@ -48,9 +48,10 @@ describe('FintreeJourneyPanel', () => {
     fireEvent.change(await screen.findByPlaceholderText('Enter OTP'), { target: { value: '1234' } });
     fireEvent.click(screen.getByText(/Verify & continue/));
     await waitFor(() => expect(api.fintreeLoanCreate).toHaveBeenCalled());
-    // the PF% the dealer saw is what locks; asset = offer amount
-    expect(api.fintreeLoanCreate.mock.calls[0][2]).toBe(150000);
+    // the PF% the dealer saw is what locks; asset = gross − PF − GPS (= frozen disbursal), GPS from the file
+    expect(api.fintreeLoanCreate.mock.calls[0][2]).toBe(137400);
     expect(api.fintreeLoanCreate.mock.calls[0][3]).toBe(7);
+    expect(api.fintreeLoanCreate.mock.calls[0][4]).toBe(2100);
     await screen.findByText('SFL11000');
     expect(screen.getByText(/Waiting for the borrower to complete Aadhaar/)).toBeTruthy();
     expect(onJourney).toHaveBeenCalled();
