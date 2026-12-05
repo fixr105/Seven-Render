@@ -39,7 +39,8 @@ export const KAMDashboard: React.FC = () => {
     pendingQueries: Array<{ id: string; fileId: string; applicationId?: string; message: string }>;
     ledgerDisputes: NonNullable<DashboardSummary['ledgerDisputes']>;
     pendingB2cActions: NonNullable<DashboardSummary['pendingB2cActions']>;
-  }>({ clients: [], summary: null, pendingQueries: [], ledgerDisputes: [], pendingB2cActions: [] });
+    pendingVkyc: NonNullable<DashboardSummary['pendingVkyc']>;
+  }>({ clients: [], summary: null, pendingQueries: [], ledgerDisputes: [], pendingB2cActions: [], pendingVkyc: [] });
   const [dashboardLoading, setDashboardLoading] = useState(true);
   const [dashboardError, setDashboardError] = useState<string | null>(null);
 
@@ -56,6 +57,7 @@ export const KAMDashboard: React.FC = () => {
           pendingQueries: data.pendingQuestionsFromCredit ?? [],
           ledgerDisputes: data.ledgerDisputes ?? [],
           pendingB2cActions: data.pendingB2cActions ?? [],
+          pendingVkyc: data.pendingVkyc ?? [],
         });
       } else {
         setDashboardData({
@@ -93,7 +95,7 @@ export const KAMDashboard: React.FC = () => {
     };
   }, []);
 
-  const { clients, summary, pendingQueries, ledgerDisputes, pendingB2cActions } = dashboardData;
+  const { clients, summary, pendingQueries, ledgerDisputes, pendingB2cActions, pendingVkyc } = dashboardData;
   const totalClients = summary?.totalClients ?? clients.length;
   const totalFiles = summary?.totalFiles ?? clients.reduce((s, c) => s + c.totalFiles, 0);
   const pendingReview = summary?.pendingReview ?? 0;
@@ -150,6 +152,34 @@ export const KAMDashboard: React.FC = () => {
                 </li>
               ))}
             </ul>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Video KYC links waiting on a human */}
+      {!dashboardLoading && pendingVkyc.length > 0 && (
+        <Card id="pending-vkyc" className="mb-6 border-warning/30 bg-warning/5" data-testid="pending-vkyc-card">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <AlertCircle className="w-5 h-5 text-warning" />
+              Video KYC links needed
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-sm text-neutral-600 mb-3">
+              {pendingVkyc.length} customer{pendingVkyc.length !== 1 ? 's are' : ' is'} waiting. Paste the link on the VKYC desk and send it from there.
+            </p>
+            <ul className="space-y-2">
+              {pendingVkyc.map((v) => (
+                <li key={v.id} className="flex flex-wrap items-center gap-x-2 text-sm">
+                  <button type="button" onClick={() => navigate('/vkyc-desk')} className="font-medium text-sf-navy hover:underline">
+                    {v.borrowerName || v.fileId}
+                  </button>
+                  <span className="text-neutral-500">— {v.fileId} · {v.status === 'Link Sent' ? 'link sent, not completed' : 'no link yet'} · {v.ageHours >= 48 ? `${Math.round(v.ageHours / 24)} days` : `${v.ageHours}h`} ago</span>
+                </li>
+              ))}
+            </ul>
+            <Button variant="secondary" size="sm" className="mt-3" onClick={() => navigate('/vkyc-desk')}>Open VKYC desk</Button>
           </CardContent>
         </Card>
       )}

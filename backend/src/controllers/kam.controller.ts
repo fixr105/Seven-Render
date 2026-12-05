@@ -284,6 +284,9 @@ export class KAMController {
           pendingB2cActions: scanApplicationsForPendingB2cActions(
             clientApplications as Record<string, unknown>[]
           ),
+          pendingVkyc: await pendingVkycForFiles(
+            (clientApplications as Array<Record<string, unknown>>).map((a) => String(a['File ID'] ?? a.fileId ?? ''))
+          ),
         },
       });
     } catch (error: any) {
@@ -2116,3 +2119,34 @@ export class KAMController {
 
 export const kamController = new KAMController();
 
+/**
+ * Video KYC requests on this KAM's files that nobody has finished: Requested (no link yet) or
+ * Link Sent (customer hasn't completed). Oldest first, so the ones rotting since weeks surface.
+ */
+async function pendingVkycForFiles(fileIds: string[]): Promise<Array<{ id: string; fileId: string; borrowerName: string; mobile: string; status: string; requestedAt: string; link: string; ageHours: number }>> {
+  try {
+    const { airtableGet } = await import('../services/airtable/genericWebhooks.js');
+    const rows = await airtableGet('VKYC Links', "OR({status}='Requested',{status}='Link Sent')", 300);
+    const mine = new Set(fileIds.map((f) => f.trim().toLowerCase()).filter(Boolean));
+    const now = Date.now();
+    return rows
+      .filter((r) => mine.has(String(r.file_id ?? '').trim().toLowerCase()))
+      .map((r) => {
+        const requestedAt = String(r.requested_at ?? '');
+        const t = Date.parse(requestedAt);
+        return {
+          id: String(r.id ?? ''),
+          fileId: String(r.file_id ?? ''),
+          borrowerName: String(r.borrower_name ?? ''),
+          mobile: String(r.mobile ?? ''),
+          status: typeof r.status === 'object' && r.status ? String((r.status as Record<string, unknown>).name ?? '') : String(r.status ?? ''),
+          requestedAt,
+          link: String(r.link ?? ''),
+          ageHours: Number.isFinite(t) ? Math.round((now - t) / 3_600_000) : 0,
+        };
+      })
+      .sort((a, b) => Date.parse(a.requestedAt || '0') - Date.parse(b.requestedAt || '0'));
+  } catch {
+    return [];
+  }
+}

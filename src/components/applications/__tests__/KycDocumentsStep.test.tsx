@@ -469,7 +469,7 @@ describe('Part A — KYC & Documents (step 6)', () => {
     mode.vkycGet = 'requested';
     render(<KycHarness />);
     await waitFor(() => expect(screen.getByTestId('vkyc-waiting')).toBeInTheDocument());
-    expect(screen.getByTestId('vkyc-waiting')).toHaveTextContent('Waiting for an officer…');
+    expect(screen.getByTestId('vkyc-waiting')).toHaveTextContent('Your KAM has been notified');
 
     const countBefore = submittedBodies.filter((b) =>
       b.url.includes('/engine/airtable_get')

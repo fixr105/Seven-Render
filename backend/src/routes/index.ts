@@ -30,6 +30,7 @@ import publicRoutes from './public.routes.js';
 import configRoutes from './config.routes.js';
 import bureauRoutes from './bureau.routes.js';
 import fintreeRoutes from './fintree.routes.js';
+import vkycRoutes from './vkyc.routes.js';
 import { n8nEndpoints } from '../services/airtable/n8nEndpoints.js';
 
 const router = Router();
@@ -241,6 +242,7 @@ router.use('/form-categories', apiRateLimiter, formCategoryRoutes);
   router.use('/config', apiRateLimiter, configRoutes); // Cached n8n-synced config (e.g. CIBIL rate matrix)
   router.use('/bureau', apiRateLimiter, bureauRoutes); // Backend-owned bureau soft pull (CRIF)
   router.use('/fintree', apiRateLimiter, fintreeRoutes); // Backend-owned Fintree lender journey
+  router.use('/vkyc', apiRateLimiter, vkycRoutes); // Video KYC request nudges
 router.use('/', apiRateLimiter, productsRoutes); // Products routes (loan-products, nbfc-partners)
 router.use('/', apiRateLimiter, usersRoutes); // Users routes (kam-users, user-accounts)
 router.use('/', apiRateLimiter, auditRoutes); // Audit routes (mounted at root for /loan-applications/:id/audit-log)

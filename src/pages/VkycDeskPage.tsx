@@ -8,6 +8,7 @@ import { useSidebarItems } from '../hooks/useSidebarItems';
 import type { UserRole } from '../auth/types';
 import { formatEngineSetupError } from '../lib/engineSetupError';
 import { airtableGet, airtableWrite } from '../services/engineClient';
+import { VkycShareButtons } from '../components/dealer-ui/VkycShareButtons';
 import { VKYC_LINKS_TABLE, mapVkycRecord, maskMobile, markLoanFileVkycDone, type VkycRow } from '../lib/vkycLinks';
 import { StatusBadge, type DealerStatus } from '../components/dealer-ui/StatusBadge';
 
@@ -262,6 +263,12 @@ export const VkycDeskPage: React.FC = () => {
                               Send link
                             </button>
                           </div>
+                          {row.link && row.status === 'Link Sent' ? (
+                            <div className="mt-2">
+                              <p className="mb-1 text-xs text-dealer-text-quiet">Send it to the customer ({row.mobile}):</p>
+                              <VkycShareButtons mobile={row.mobile} borrowerName={row.borrower_name} link={row.link} compact />
+                            </div>
+                          ) : null}
                           <div className="mt-2 flex gap-2">
                             <button
                               type="button"
