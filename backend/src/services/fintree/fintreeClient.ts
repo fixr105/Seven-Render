@@ -17,6 +17,9 @@ export type FintreeConfig = {
   pollNextSteps: string[];
   defaultGpsCharges: number;
   defaultTenureMonths: number;
+  /** Raw Fintree status/stage values that mean credit approved / rejected. Ops fills these after the first real file. */
+  approvedStatuses: string[];
+  rejectedStatuses: string[];
 };
 
 let cfgCache: { at: number; value: FintreeConfig } | null = null;
@@ -25,7 +28,7 @@ export async function loadFintreeConfig(force = false): Promise<FintreeConfig> {
   if (!force && cfgCache && Date.now() - cfgCache.at < CONFIG_TTL_MS) return cfgCache.value;
   const rows = await airtableGet(
     'Config',
-    "OR({key}='fintree_tools_url',{key}='fintree_product_ids',{key}='fintree_poll_next_steps',{key}='fintree_gps_charges',{key}='fintree_default_tenure_months')",
+    "OR({key}='fintree_tools_url',{key}='fintree_product_ids',{key}='fintree_poll_next_steps',{key}='fintree_gps_charges',{key}='fintree_default_tenure_months',{key}='fintree_approved_statuses',{key}='fintree_rejected_statuses')",
     10
   );
   const get = (k: string) => String(rows.find((r) => String(r.key ?? '').trim() === k)?.value ?? '').trim();
@@ -36,6 +39,8 @@ export async function loadFintreeConfig(force = false): Promise<FintreeConfig> {
     pollNextSteps: list(get('fintree_poll_next_steps')).map((s) => s.toUpperCase()),
     defaultGpsCharges: Number(get('fintree_gps_charges')) || 0,
     defaultTenureMonths: Number(get('fintree_default_tenure_months')) || 0,
+    approvedStatuses: list(get('fintree_approved_statuses')).map((s) => s.toUpperCase()),
+    rejectedStatuses: list(get('fintree_rejected_statuses')).map((s) => s.toUpperCase()),
   };
   if (value.pollNextSteps.length === 0) {
     value.pollNextSteps = ['BORROWER_AADHAAR', 'BUREAU_IN_PROGRESS', 'BUREAU_RETRY', 'FINAL_VALIDATION_IN_PROGRESS'];

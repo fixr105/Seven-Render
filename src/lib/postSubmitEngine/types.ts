@@ -17,6 +17,7 @@ export type PostSubmitPhase =
   | 'rank_error'
   | 'offer'
   | 'write_approval'
+  | 'fintree'
   | 'enach'
   | 'doc_fill'
   | 'stamp_step'

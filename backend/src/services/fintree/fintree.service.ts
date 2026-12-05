@@ -64,8 +64,28 @@ async function dealerRowForClient(d: Deps, clientId: string): Promise<Row | null
 }
 
 async function view(d: Deps, fileId: string, enabled: boolean): Promise<JourneyView> {
-  const [row, apps] = await Promise.all([loanRow(d, fileId), applicantRows(d, fileId)]);
-  return journeyView(fileId, enabled, row, apps, d.now());
+  const [row, apps, cfg] = await Promise.all([loanRow(d, fileId), applicantRows(d, fileId), d.config()]);
+  return journeyView(fileId, enabled, row, apps, d.now(), { approved: cfg.approvedStatuses, rejected: cfg.rejectedStatuses });
+}
+
+/** Credit team / admin: force the decision for one loan (ops-confirmed with Fintree). */
+export async function overrideDecision(fileId: string, decision: 'approved' | 'rejected' | '', by: string, d: Deps = defaultDeps): Promise<JourneyView> {
+  const row = await loanRow(d, fileId);
+  if (!row?.id) throw new FintreeError('No Fintree loan for this file yet.', 'NOT_STARTED', 404);
+  await d.write(T_LOANS, { decision_override: decision, last_user_message: decision ? `Decision set to ${decision} by ${by}` : '' }, row.id);
+  defaultLogger.info('fintree.decision_override', { fileId, lan: row.lan, decision, by });
+  return view(d, fileId, true);
+}
+
+/** Borrower Aadhaar link expired / failed → fresh link. */
+export async function resendBorrowerAadhaar(fileId: string, d: Deps = defaultDeps): Promise<JourneyView> {
+  const row = await loanRow(d, fileId);
+  if (!row?.lan || !row.id) throw new FintreeError('No Fintree loan for this file yet.', 'NOT_STARTED', 404);
+  const env = await d.call('aadhaar-link', { lan: String(row.lan), applicant_type: 'BORROWER' });
+  if (!env.success) throw new FintreeError(env.user_message || 'Could not send a new Aadhaar link.', env.code, 502, env);
+  const ld = dataObj(env);
+  await d.write(T_LOANS, { aadhaar_status: String(ld.status ?? 'INITIATED'), kyc_url: String(ld.kyc_url ?? '') }, row.id);
+  return view(d, fileId, true);
 }
 
 /* ---------- public API ---------- */

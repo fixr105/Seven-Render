@@ -2,6 +2,7 @@ import { hasValue, readFormPath } from '../formPath';
 import { hasCompletedWizardKycDocuments } from '../kycRequiredDocs';
 import { hasIncompleteDocumentUploads, hasPartialRequiredDocuments } from './requiredDocs';
 import type { PostSubmitPhase, PostSubmitSession } from './types';
+import { isFintreePending, isFintreeRejected } from '../fintree/mapping';
 
 export type ResumePhase =
   | 'delivery'
@@ -204,6 +205,10 @@ export function flaggedResumePhase(formData: Record<string, unknown>): PostSubmi
   const resume = resolveResumePhase(formData);
   if (resume === 'delivery' || resume === 'signing' || resume === 'stamps') return null;
 
+  // A file on the Fintree journey stays on the lender step until Fintree approves (or rejects).
+  if (isFintreeRejected(formData)) return 'rejected';
+  if (isFintreePending(formData)) return 'fintree';
+
   if (
     flags.docFillStarted &&
     httpsDoc(formData, '_meta.docs.sanctionLetter') &&
@@ -282,6 +287,7 @@ export function postSubmitPhaseHint(phase: PostSubmitPhase): ResumePhase | null 
       return 'stamps';
     case 'enach':
     case 'doc_fill':
+    case 'fintree':
       return 'post_offer';
     case 'offer':
       return 'post_qualify';

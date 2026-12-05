@@ -436,6 +436,7 @@ export function railStepIdForPostSubmit(phase: string): string {
     case 'lender_rank':
     case 'rank_error':
     case 'offer':
+    case 'fintree':
       return 'offer';
     case 'enach':
       return 'enach';
