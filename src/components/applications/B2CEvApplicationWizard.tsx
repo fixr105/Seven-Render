@@ -624,6 +624,10 @@ export const B2CEvApplicationWizard: React.FC = () => {
 
   const isGeoPhotosStage = currentStage?.id === 'geo-photos';
   const isKycDocumentsStage = currentStage?.id === 'kyc-documents';
+  const kycNeedsDraft =
+    isKycDocumentsStage &&
+    !String(formState.form_data['_meta.fileId'] || '').trim() &&
+    !(editingDraftId && !String(editingDraftId).startsWith('rec'));
   const [kycStepReady, setKycStepReady] = useState(false);
   const kycMissingCount = useMemo(() => {
     if (!isKycDocumentsStage) return 0;
@@ -2315,6 +2319,12 @@ export const B2CEvApplicationWizard: React.FC = () => {
         draftId = createdId;
       }
 
+      // The File ID now exists — put it on the form so Video KYC (and anything else keyed on the
+      // file) enables right away, without waiting for a reload to hydrate it from the URL.
+      if (draftId && !String(draftId).startsWith('rec') && String(formStateRef.current.form_data['_meta.fileId'] || '') !== String(draftId)) {
+        updateFields({ '_meta.fileId': String(draftId) });
+      }
+
       alert('Draft saved successfully.');
       const resumeParams = buildWizardResumeSearchParams(
         draftId!,
@@ -2613,7 +2623,8 @@ export const B2CEvApplicationWizard: React.FC = () => {
       const draftId =
         editingDraftIdRef.current || editingDraftId || draftIdParam || '';
       // Always use Airtable File ID — never the rec… record id.
-      const fileId = String(formState.form_data['_meta.fileId'] || '').trim();
+      const metaFileId = String(formState.form_data['_meta.fileId'] || '').trim();
+      const fileId = metaFileId || (draftId && !String(draftId).startsWith('rec') ? String(draftId) : '');
       return (
         <KycDocumentsStep
           formData={formState.form_data}
@@ -2925,6 +2936,8 @@ export const B2CEvApplicationWizard: React.FC = () => {
           backDisabled={currentStep === 0 || loading || panLookupLoading || supportPanLookupLoading}
           onSave={() => void handleSubmit(true)}
           saveDisabled={loading || panLookupLoading || !formState.loan_product_id || supportPanLookupLoading}
+          saveHighlight={kycNeedsDraft}
+          saveHint={kycNeedsDraft ? 'Save a draft to switch on Video KYC — it creates the file number Video KYC needs.' : null}
           onPrimary={() => void goNext()}
           primaryLabel={
             section1Lender.status === 'searching'
