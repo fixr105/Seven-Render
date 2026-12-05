@@ -60,7 +60,8 @@ const happy = {
   'aadhaar-link': () => ok('aadhaar-link', { data: { status: 'INITIATED', kyc_url: 'https://kyc/g' } }),
   'loan-submit': () => ok('loan-submit', { lan: 'SFL11000', next_step: 'FINAL_VALIDATION_IN_PROGRESS', data: { status: 'Login', stage: 'Login' }, meta: { alreadySubmitted: false } }),
   'loan-status-batch': (i: Record<string, unknown>) => ok('loan-status-batch', { results: (i.lans as string[]).map((lan) => ok('loan-status', { lan, next_step: 'CHECK_FINAL_STATUS', poll_again: false, summary: { status: 'Disbursed?', stage: 'Post-Login' } })) }),
-  'dealer-list': () => ok('dealer-list', { data: [{ dealer_id: 'SFDLR1', status: 'APPROVED', products: [{ id: 7 }] }] }),
+  'dealer-list': () => ok('dealer-list', { data: [{ dealer_id: 'SFDLR1', status: 'APPROVED', products: [{ id: 7 }], gst_number: '27ABCDE1234F1Z5' }] }),
+  'dealer-get': () => ok('dealer-get', { data: { dealer_id: 'SFDLR1', status: 'APPROVED', products: [{ id: 7 }] } }),
 };
 
 describe('Fintree journey (service, fake toolbox + store)', () => {
@@ -202,5 +203,44 @@ describe('Fintree journey (service, fake toolbox + store)', () => {
     tables.Fintree_Loans[0].submitted_at = new Date(deps.now().getTime() - 40 * 86_400_000).toISOString();
     sw = await svc.sweepLoans(deps);
     expect(sw.polled).toBe(0); // abandoned after 30 days → stop
+  });
+
+  describe('lender visibility at login', () => {
+    it('not applicable when Fintree is not armed → nothing shown (backward compatible)', async () => {
+      const e = makeDeps(happy as never);
+      e.deps.config = async () => ({ toolsUrl: 'http://stub', productIds: [], pollNextSteps: [], defaultGpsCharges: 0, defaultTenureMonths: 0, approvedStatuses: [], rejectedStatuses: [] });
+      const v = await svc.checkDealerVisibility('CL-1', e.deps);
+      expect(v.applicable).toBe(false); expect(v.visible_to_all).toBe(true); expect(e.calls.length).toBe(0);
+    });
+    it('unknown dealer found in dealer-list by GST → mirrored, visible', async () => {
+      const e = makeDeps(happy as never);
+      const v = await svc.checkDealerVisibility('CL-1', e.deps);
+      expect(v.applicable).toBe(true); expect(v.visible_to_all).toBe(true); expect(v.lenders[0]).toMatchObject({ name: 'Fintree', status: 'APPROVED', visible: true });
+      expect(e.tables.Fintree_Dealers[0].dealer_id).toBe('SFDLR1'); expect(e.counts['dealer-create']).toBeUndefined();
+    });
+    it('dealer not at Fintree → not visible, reason not_registered; never creates one at login', async () => {
+      const e = makeDeps({ ...happy, 'dealer-list': () => ok('dealer-list', { data: [] }) } as never);
+      const v = await svc.checkDealerVisibility('CL-1', e.deps);
+      expect(v.visible_to_all).toBe(false); expect(v.lenders[0].reason).toBe('not_registered'); expect(e.counts['dealer-create']).toBeUndefined();
+    });
+    it('mirrored ACTIVE dealer → pending_approval; refreshed via dealer-get when stale, not when fresh', async () => {
+      const e = makeDeps({ ...happy, 'dealer-get': () => ok('dealer-get', { data: { dealer_id: 'SFDLR1', status: 'ACTIVE' } }) } as never);
+      e.tables.Fintree_Dealers.push({ id: 'recD', seven_client_id: 'CL-1', dealer_id: 'SFDLR1', status: 'ACTIVE', last_synced: '2026-01-01T00:00:00Z' });
+      let v = await svc.checkDealerVisibility('CL-1', e.deps);
+      expect(v.visible_to_all).toBe(false); expect(v.lenders[0].reason).toBe('pending_approval'); expect(e.counts['dealer-get']).toBe(1);
+      v = await svc.checkDealerVisibility('CL-1', e.deps);
+      expect(e.counts['dealer-get']).toBe(1); // fresh → no second call
+    });
+    it('contact KAM raises one query on the latest file, rate-limited to 24h', async () => {
+      const e = makeDeps({ ...happy, 'dealer-list': () => ok('dealer-list', { data: [] }) } as never);
+      const created: unknown[] = [];
+      const k = { createQuery: async (...a: unknown[]) => { created.push(a); return 'Q1'; }, latestFileId: async () => 'F1' };
+      let r = await svc.contactKamAboutVisibility('CL-1', 'dealer@x.com', 'please help', k, e.deps);
+      expect(r.sent).toBe(true); expect(created.length).toBe(1);
+      expect((created[0] as string[])[0]).toBe('F1'); expect((created[0] as string[])[3]).toMatch(/not visible to all lenders/); expect((created[0] as string[])[3]).toMatch(/please help/);
+      expect(e.tables.Fintree_Dealers[0].kam_contacted_at).toBeTruthy();
+      r = await svc.contactKamAboutVisibility('CL-1', 'dealer@x.com', '', k, e.deps);
+      expect(r.sent).toBe(false); expect(r.already_sent).toBe(true); expect(created.length).toBe(1);
+    });
   });
 });

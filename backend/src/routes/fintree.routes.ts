@@ -73,6 +73,37 @@ router.post('/dealer/ensure', wrap(async (req) => {
   return { dealer: { dealer_id: row.dealer_id ?? null, status: row.status ?? null } };
 }));
 
+/**
+ * Login-time lender check for dealers. Read-only at Fintree (dealer-get / dealer-list), never creates.
+ * { applicable:false } when Fintree is not armed → the app shows nothing (backward compatible).
+ */
+router.get('/dealer/visibility', wrap(async (req) => {
+  const c = ctxLoose(req);
+  return { visibility: await svc.checkDealerVisibility(c.clientId) };
+}));
+
+/** One button: raise a query to the dealer's KAM about lender visibility (1 per 24h). */
+router.post('/dealer/contact-kam', wrap(async (req) => {
+  const c = ctxLoose(req);
+  const b = (req.body ?? {}) as Record<string, unknown>;
+  const user = (req as Request & { user?: { email?: string; userId?: string } }).user;
+  const { queryService } = await import('../services/queries/query.service.js');
+  const { n8nClient } = await import('../services/airtable/n8nClient.js');
+  const out = await svc.contactKamAboutVisibility(c.clientId, String(user?.email ?? user?.userId ?? 'dealer'), String(b.note ?? ''), {
+    createQuery: (fileId, clientId, actor, message) => queryService.createQuery(fileId, clientId, actor, 'client', message, 'kam', 'query_raised'),
+    latestFileId: async (clientId) => {
+      try {
+        const apps = await n8nClient.fetchTable('Loan Applications');
+        const mine = (apps as Array<Record<string, unknown>>)
+          .filter((a) => String(a.Client ?? '').trim() === clientId)
+          .sort((a, b) => Date.parse(String(b['Last Updated'] ?? '')) - Date.parse(String(a['Last Updated'] ?? '')));
+        return String(mine[0]?.['File ID'] ?? '');
+      } catch { return ''; }
+    },
+  });
+  return { contact: out };
+}));
+
 router.get('/journey', wrap(async (req) => {
   const c = await ctx(req);
   return { journey: await svc.getJourney(c.fileId, c.productId) };
