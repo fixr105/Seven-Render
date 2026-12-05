@@ -21,6 +21,8 @@ import {
   cacheRowIsUsable,
   decideSoftpull,
   deriveFromCrif,
+  isNoHit,
+  noHitAsNtc,
   qualifyResponseFromCacheRow,
   type CrifToolResponse,
   type QualifyResponseOut,
@@ -41,6 +43,8 @@ export type BureauConfig = {
   provider: string;
   cacheDays: number;
   defaultLender: string;
+  /** Vendor error texts that mean "no bureau record" → treated as NTC. Config bureau_nohit_patterns. */
+  noHitPatterns: string[];
 };
 
 let configCache: { at: number; value: BureauConfig } | null = null;
@@ -50,7 +54,7 @@ export async function loadBureauConfig(force = false): Promise<BureauConfig> {
   if (!force && configCache && Date.now() - configCache.at < CONFIG_TTL_MS) return configCache.value;
   const rows = await airtableGet(
     CONFIG_TABLE,
-    "OR({key}='bureau_provider',{key}='bureau_cache_days',{key}='default_lender')",
+    "OR({key}='bureau_provider',{key}='bureau_cache_days',{key}='default_lender',{key}='bureau_nohit_patterns')",
     10
   );
   const get = (k: string) => String(rows.find((r) => String(r.key ?? '').trim() === k)?.value ?? '').trim();
@@ -59,6 +63,7 @@ export async function loadBureauConfig(force = false): Promise<BureauConfig> {
     provider: (get('bureau_provider') || 'experian').toLowerCase(),
     cacheDays: Number.isFinite(days) && days > 0 ? days : DEFAULT_CACHE_DAYS,
     defaultLender: get('default_lender'),
+    noHitPatterns: get('bureau_nohit_patterns').split(/[,\n]/).map((x) => x.trim()).filter(Boolean),
   };
   configCache = { at: Date.now(), value };
   return value;
@@ -140,6 +145,12 @@ export async function runCrifSoftpull(input: SoftpullInput, opts: SoftpullOption
   } catch (err) {
     defaultLogger.error('bureau.softpull.network_error', { error: (err as Error).message, pan: maskPan(pan) });
     return buildErrorQualifyResponse(null, 'Could not reach the bureau service. Please try again.');
+  }
+
+  // A "no hit" is an answer (NTC), not an outage: route it to the bank-statement step like any NTC.
+  if (res && res.ok !== true && isNoHit(res, cfg.noHitPatterns.length ? cfg.noHitPatterns : undefined)) {
+    defaultLogger.info('bureau.softpull.no_hit_as_ntc', { pan: maskPan(pan), error_type: res.error_type ?? null, error_message: res.error_message ?? null });
+    res = noHitAsNtc(res);
   }
 
   if (!res || res.ok !== true) {

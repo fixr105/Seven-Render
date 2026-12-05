@@ -36,6 +36,24 @@ export type CrifToolResponse = {
   error_message?: string | null;
 };
 
+/**
+ * A bureau "no hit" (no record for this PAN) is an NTC outcome, not a failure. Vendors surface it
+ * as an error, so the message/type is matched against Config `bureau_nohit_patterns`.
+ */
+export const DEFAULT_NOHIT_PATTERNS = ['no hit', 'no record', 'not found', 'no data', 'no credit history', 'ntc', 'new to credit', 'no match', 'consumer not found'];
+
+export function isNoHit(res: CrifToolResponse | null | undefined, patterns: string[] = DEFAULT_NOHIT_PATTERNS): boolean {
+  if (!res || res.ok === true) return false;
+  const hay = `${res.error_type ?? ''} ${res.error_message ?? ''}`.toLowerCase().replace(/[_-]+/g, ' ');
+  if (!hay.trim()) return false;
+  return patterns.map((p) => p.trim().toLowerCase()).filter(Boolean).some((p) => hay.includes(p));
+}
+
+/** Synthesise the success-shaped response an NTC no-hit should have produced. */
+export function noHitAsNtc(res: CrifToolResponse): CrifToolResponse {
+  return { ...res, ok: true, score: null, is_ntc: true, result: null, score_type: res.score_type ?? null, error_type: res.error_type ?? 'NO_HIT' };
+}
+
 export type SoftpullInput = {
   fullName: string;
   mobile: string;

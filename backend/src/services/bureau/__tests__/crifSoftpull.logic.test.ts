@@ -1,6 +1,8 @@
 import { describe, it, expect } from '@jest/globals';
 import {
   applicantFromCrif,
+  isNoHit,
+  noHitAsNtc,
   buildBureauCacheFields,
   buildErrorQualifyResponse,
   cacheRowIsFresh,
@@ -210,5 +212,17 @@ describe('Bureau Cache contract', () => {
     expect(back?.pass).toBe(true);
     expect(back?.score).toBe(735);
     expect(back?.applicant?.name).toBe('TEST PERSON');
+  });
+
+  it('vendor "no hit" error is NTC, a real outage is not', () => {
+    expect(isNoHit({ ok: false, error_type: 'vendor_error', error_message: 'No Hit - consumer not found' })).toBe(true);
+    expect(isNoHit({ ok: false, error_type: 'NO_RECORD_FOUND', error_message: '' })).toBe(true);
+    expect(isNoHit({ ok: false, error_type: 'timeout', error_message: 'upstream 504' })).toBe(false);
+    expect(isNoHit({ ok: false, error_type: 'vendor_error', error_message: 'Something weird' }, ['something weird'])).toBe(true);
+    expect(isNoHit({ ok: true, score: 700 })).toBe(false);
+    const n = noHitAsNtc({ ok: false, error_type: 'vendor_error', error_message: 'No Hit' });
+    expect(n.ok).toBe(true); expect(n.is_ntc).toBe(true); expect(n.score).toBeNull();
+    const d = deriveFromCrif(n, input, NOW);
+    expect(d.isNtc).toBe(true); expect(d.params.cibil_score).toBeUndefined();
   });
 });
