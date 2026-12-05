@@ -17,7 +17,7 @@ import {
   fintreeJourney, fintreeLoanCreate, fintreeLoanDetails, fintreeLoanStatus, fintreeOtpSend, fintreeOtpVerify, fintreeOverrideDecision, fintreeSubmit,
 } from '../../lib/fintree/api';
 import {
-  borrowerFromForm, formPatchFromLoanDetails, loanDetailsPrefillFromForm, missingBorrowerFields, pfPercentFromOffer, supportPersonFromForm,
+  assetAndGpsFromForm, borrowerFromForm, formPatchFromLoanDetails, loanDetailsPrefillFromForm, missingBorrowerFields, pfPercentFromOffer, supportPersonFromForm,
   type LoanDetailsPrefill,
 } from '../../lib/fintree/mapping';
 import type { FintreeDealer, FintreeJourney } from '../../lib/fintree/types';
@@ -98,6 +98,7 @@ export const FintreeJourneyPanel: React.FC<Props> = ({ fileId, clientId, product
   const borrowerMissing = useMemo(() => missingBorrowerFields(borrower), [borrower]);
   const support = useMemo(() => supportPersonFromForm(formData), [formData]);
   const pfPercent = useMemo(() => pfPercentFromOffer(offer, formData), [offer, formData]);
+  const money = useMemo(() => assetAndGpsFromForm(offer, formData), [offer, formData]);
 
   const apply = useCallback((j: FintreeJourney, patch?: Record<string, string>) => {
     setJourney(j);
@@ -166,7 +167,7 @@ export const FintreeJourneyPanel: React.FC<Props> = ({ fileId, clientId, product
   });
   const verifyAndCreate = () => run(async () => {
     await fintreeOtpVerify(ctx, 'BORROWER', otp);
-    const j = await fintreeLoanCreate(ctx, borrower, offer.amount, pfPercent);
+    const j = await fintreeLoanCreate(ctx, borrower, money.asset_amount, pfPercent, money.gps_charges);
     setOtp(''); setOtpSentAt(null);
     apply(j);
   });
@@ -257,7 +258,8 @@ export const FintreeJourneyPanel: React.FC<Props> = ({ fileId, clientId, product
     body = (
       <div className="space-y-4">
         <dl className="space-y-1 rounded-[12px] border border-dealer-border p-3">
-          <Row label="Amount to dealer" value={formatInr(offer.amount)} />
+          <Row label="Amount to dealer" value={formatInr(money.asset_amount)} />
+          <Row label="GPS / IoT (incl. GST)" value={formatInr(money.gps_charges)} />
           <Row label="Processing fee" value={`${pfPercent}% incl. GST`} />
           <Row label="Interest" value={`${offer.roi}% p.a. reducing`} />
         </dl>
