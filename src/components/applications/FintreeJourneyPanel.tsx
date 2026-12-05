@@ -105,7 +105,7 @@ export const FintreeJourneyPanel: React.FC<Props> = ({ fileId, clientId, product
     onJourney(j, patch);
     if (doneRef.current) return;
     if (j.decision === 'approved') { doneRef.current = true; onApproved(j); }
-    else if (j.decision === 'rejected' || j.route === 'bureau_rejected') { doneRef.current = true; onRejected(j, j.last_user_message || 'Fintree did not approve this loan.'); }
+    else if (j.decision === 'rejected' || j.route === 'bureau_rejected') { doneRef.current = true; onRejected(j, j.last_user_message || 'The lender did not approve this loan.'); }
   }, [onJourney, onApproved, onRejected]);
 
   // Boot: current journey (resume-safe) + consent text.
@@ -221,7 +221,7 @@ export const FintreeJourneyPanel: React.FC<Props> = ({ fileId, clientId, product
 
   const header = journey?.lan ? (
     <dl className="mb-4 space-y-1 rounded-[12px] border border-dealer-border bg-dealer-surface-soft p-3">
-      <Row label="Fintree LAN" value={journey.lan} />
+      <Row label="Lender reference" value={journey.lan} />
       {journey.amounts.loan_amount != null && <Row label="Loan amount (locked)" value={formatInr(journey.amounts.loan_amount)} />}
       {journey.amounts.processing_fee != null && <Row label="Processing fee (incl. GST)" value={formatInr(journey.amounts.processing_fee)} />}
       {journey.bureau_status && <Row label="Lender bureau" value={journey.bureau_status} />}
@@ -271,7 +271,7 @@ export const FintreeJourneyPanel: React.FC<Props> = ({ fileId, clientId, product
           </label>
         )}
         {consentTicked && borrowerMissing.length === 0 && otpBox(sendBorrowerOtp, verifyAndCreate, 'borrower', borrower.mobile.replace(/^(\d{2})\d{6}(\d{2})$/, '$1XXXXXX$2'))}
-        {busy && <Status kind="processing">Creating the loan at Fintree and locking the amount…</Status>}
+        {busy && <Status kind="processing">Creating the loan with the lender and locking the amount…</Status>}
       </div>
     );
   } else if (r === 'aadhaar_pending' || r === 'bureau_pending' || r === 'bureau_retry') {
@@ -288,13 +288,13 @@ export const FintreeJourneyPanel: React.FC<Props> = ({ fileId, clientId, product
       </div>
     );
   } else if (r === 'bureau_rejected') {
-    body = <Status kind="failed">{journey.last_user_message || 'The lender bureau check did not pass. This file cannot proceed with Fintree.'}</Status>;
+    body = <Status kind="failed">{journey.last_user_message || 'The lender bureau check did not pass. This file cannot proceed with this lender.'}</Status>;
   } else if (r === 'loan_details') {
     const products = dealer?.products ?? [];
     body = (
       <div className="space-y-4" data-testid="fintree-loan-details">
         <Status kind="done">Bureau approved{journey.bureau_score ? ` · score ${journey.bureau_score}` : ''}. Confirm the loan details.</Status>
-        {dealer && !dealer.usable && <Status kind="failed">Your dealership is registered at Fintree but not yet APPROVED ({dealer.status || 'pending'}). Seven ops will follow up — you can come back to this file later.</Status>}
+        {dealer && !dealer.usable && <Status kind="failed">Your dealership is registered with the lender but not yet approved. Your KAM will follow up — you can come back to this file later.</Status>}
         <div className="grid gap-3 sm:grid-cols-2">
           <div><label className={labelCls}>Interest (% p.a. reducing)</label><input className={inputCls} value={roi} readOnly /></div>
           <div><label className={labelCls}>Tenure (months)</label><input className={inputCls} inputMode="numeric" value={tenure} onChange={(e) => setTenure(Number(e.target.value) || 0)} /></div>
@@ -330,7 +330,7 @@ export const FintreeJourneyPanel: React.FC<Props> = ({ fileId, clientId, product
   } else if (r === 'applicants') {
     body = (
       <div className="space-y-3" data-testid="fintree-applicants">
-        <Status kind="done">Loan details saved. Fintree needs the {support?.type === 'GUARANTOR' ? 'guarantor' : 'co-applicant'} to verify by OTP.</Status>
+        <Status kind="done">Loan details saved. The lender needs the {support?.type === 'GUARANTOR' ? 'guarantor' : 'co-applicant'} to verify by OTP.</Status>
         {!support ? <Status kind="failed">No guarantor or co-applicant on this file. Add one in the form, then come back.</Status>
           : <>
               <p className="text-sm text-dealer-text">{support.applicant.name}</p>
@@ -351,14 +351,14 @@ export const FintreeJourneyPanel: React.FC<Props> = ({ fileId, clientId, product
   } else if (r === 'ready_to_submit') {
     body = (
       <div className="space-y-3">
-        <Status kind="done">Everything is in. Send the file to Fintree for credit approval.</Status>
-        <button type="button" className={primaryCls} onClick={submit} disabled={busy} data-testid="fintree-submit">{busy ? 'Sending…' : 'Submit to Fintree'}</button>
+        <Status kind="done">Everything is in. Send the file to the lender for credit approval.</Status>
+        <button type="button" className={primaryCls} onClick={submit} disabled={busy} data-testid="fintree-submit">{busy ? 'Sending…' : 'Submit to lender'}</button>
       </div>
     );
   } else if (r === 'final_validation' || r === 'check_final' || r === 'unknown') {
     body = (
       <div className="space-y-3">
-        <Status kind="processing">Sent to Fintree{journey.submitted_at ? ` on ${new Date(journey.submitted_at).toLocaleDateString('en-IN')}` : ''}. Waiting for credit approval — documents and e-sign open automatically once Fintree approves. We check every 15 minutes.</Status>
+        <Status kind="processing">Sent to the lender{journey.submitted_at ? ` on ${new Date(journey.submitted_at).toLocaleDateString('en-IN')}` : ''}. Waiting for credit approval — documents and e-sign open automatically once the lender approves. We check every 15 minutes.</Status>
         {journey.ops_note && <Status kind="failed">{journey.ops_note}</Status>}
         <button type="button" className={secondaryCls} onClick={refresh} disabled={busy}><RefreshCw className="mr-2 h-4 w-4" aria-hidden />Check now</button>
       </div>
@@ -374,7 +374,7 @@ export const FintreeJourneyPanel: React.FC<Props> = ({ fileId, clientId, product
       {errorBox}
       {canOverride && journey?.lan && (
         <div className="mt-6 rounded-[12px] border border-dashed border-dealer-border p-3">
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-dealer-text-quiet">Credit team · Fintree decision {journey.decision_override ? `(override: ${journey.decision_override})` : `(auto: ${journey.decision})`}</p>
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-dealer-text-quiet">Credit team · Lender decision {journey.decision_override ? `(override: ${journey.decision_override})` : `(auto: ${journey.decision})`}</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={secondaryCls} onClick={() => override('approved')} disabled={busy}>Mark approved</button>
             <button type="button" className={secondaryCls} onClick={() => override('rejected')} disabled={busy}>Mark rejected</button>

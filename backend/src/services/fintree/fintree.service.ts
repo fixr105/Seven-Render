@@ -466,7 +466,8 @@ export type LenderVisibility = {
   /** False when Fintree is not armed (no product ids) — nothing to show, fully backward compatible. */
   applicable: boolean;
   visible_to_all: boolean;
-  lenders: Array<{ name: string; status: string | null; visible: boolean; reason: string | null }>;
+  /** `name` is for KAM/ops; dealers see `display` only (the app never shows a lender's name to a dealer). */
+  lenders: Array<{ name: string; display: string; status: string | null; visible: boolean; reason: string | null }>;
   kam_contacted_at: string | null;
   checked_at: string;
 };
@@ -526,7 +527,7 @@ export async function checkDealerVisibility(clientId: string, d: Deps = defaultD
   return {
     applicable: true,
     visible_to_all: visible,
-    lenders: [{ name: 'Fintree', status, visible, reason }],
+    lenders: [{ name: 'Fintree', display: 'Lending partner', status, visible, reason }],
     kam_contacted_at: row?.kam_contacted_at ? String(row.kam_contacted_at) : null,
     checked_at: now.toISOString(),
   };

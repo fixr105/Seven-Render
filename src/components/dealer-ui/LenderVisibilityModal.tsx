@@ -18,7 +18,7 @@ import { Button } from '../ui/Button';
 type Visibility = {
   applicable: boolean;
   visible_to_all: boolean;
-  lenders: Array<{ name: string; status: string | null; visible: boolean; reason: string | null }>;
+  lenders: Array<{ name: string; display?: string; status: string | null; visible: boolean; reason: string | null }>;
   kam_contacted_at: string | null;
 };
 
@@ -85,9 +85,9 @@ export const LenderVisibilityModal: React.FC = () => {
           </p>
         </div>
         <ul className="mt-4 space-y-2">
-          {vis.lenders.map((l) => (
+          {vis.lenders.map((l, i) => (
             <li key={l.name} className="flex items-center justify-between rounded-lg border border-sf-border px-3 py-2 text-sm">
-              <span className="font-medium text-sf-text">{l.name}</span>
+              <span className="font-medium text-sf-text">{l.display || `Lending partner ${i + 1}`}</span>
               <span className={l.visible ? 'text-success' : 'text-sf-quiet'}>
                 {l.visible ? 'Visible' : reasonText(l.reason) || l.status || 'Not visible'}
               </span>
