@@ -147,6 +147,18 @@ export function shouldSweep(row: Record<string, unknown>, pollNextSteps: string[
   return true;
 }
 
+/**
+ * A submitted loan with no decision yet must keep being swept even after Fintree stops saying
+ * poll_again (e.g. CHECK_FINAL_STATUS) — otherwise approval is only noticed when a dealer has the
+ * file open. Capped so an abandoned file does not poll forever.
+ */
+export function awaitingDecision(row: Record<string, unknown>, approved: string[], rejected: string[], now: Date, maxDays = 30): boolean {
+  const sub = Date.parse(String(row.submitted_at ?? ''));
+  if (!Number.isFinite(sub)) return false;
+  if (now.getTime() - sub > maxDays * 86_400_000) return false;
+  return decideFintree(row, approved, rejected) === 'pending';
+}
+
 /** Journey is blocked for the dealer (needs ops), not just waiting. */
 export function needsOpsAttention(row: Record<string, unknown>, now: Date): string | null {
   const step = String(row.next_step ?? '').toUpperCase();

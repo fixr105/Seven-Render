@@ -21,7 +21,7 @@ router.use(requireRole(UserRole.CLIENT, UserRole.KAM, UserRole.CREDIT, UserRole.
 
 type Ctx = { fileId: string; clientId: string; productId: string };
 
-function ctx(req: Request): Ctx {
+async function ctx(req: Request): Promise<Ctx> {
   const b = (req.body ?? {}) as Record<string, unknown>;
   const q = req.query as Record<string, unknown>;
   const fileId = String(b.file_id ?? q.file_id ?? req.params.fileId ?? '').trim();
@@ -30,8 +30,9 @@ function ctx(req: Request): Ctx {
   if (!fileId) throw new svc.FintreeError('file_id is required.', 'LOCAL_VALIDATION_ERROR');
   const user = (req as Request & { user?: { role?: string; clientId?: string | null } }).user;
   if (user?.role === UserRole.CLIENT) {
-    if (!user.clientId || (clientId && clientId !== user.clientId)) throw new svc.FintreeError('This file belongs to another dealer.', 'FORBIDDEN', 403);
-    return { fileId, clientId: user.clientId, productId };
+    // Dealer lock: the file must belong to this login's dealership, whatever client_id the request claims.
+    await svc.assertFileOwnedBy(fileId, String(user.clientId ?? ''));
+    return { fileId, clientId: String(user.clientId), productId };
   }
   return { fileId, clientId, productId };
 }
@@ -73,12 +74,12 @@ router.post('/dealer/ensure', wrap(async (req) => {
 }));
 
 router.get('/journey', wrap(async (req) => {
-  const c = ctx(req);
+  const c = await ctx(req);
   return { journey: await svc.getJourney(c.fileId, c.productId) };
 }));
 
 router.post('/otp/send', wrap(async (req) => {
-  const c = ctx(req);
+  const c = await ctx(req);
   const b = req.body as Record<string, unknown>;
   const type = normalizeApplicantType(b.applicant_type) ?? 'BORROWER';
   const out = await svc.sendOtp(c.fileId, type, String(b.mobile ?? ''), String(b.name ?? ''), String(b.pan_number ?? ''));
@@ -86,7 +87,7 @@ router.post('/otp/send', wrap(async (req) => {
 }));
 
 router.post('/otp/verify', wrap(async (req) => {
-  const c = ctx(req);
+  const c = await ctx(req);
   const b = req.body as Record<string, unknown>;
   const type = normalizeApplicantType(b.applicant_type) ?? 'BORROWER';
   const out = await svc.verifyOtp(c.fileId, type, String(b.otp ?? ''));
@@ -94,7 +95,7 @@ router.post('/otp/verify', wrap(async (req) => {
 }));
 
 router.post('/loan/create', wrap(async (req) => {
-  const c = ctx(req);
+  const c = await ctx(req);
   const b = req.body as Record<string, unknown>;
   const journey = await svc.createLoan({
     fileId: c.fileId, clientId: c.clientId, productId: c.productId,
@@ -106,30 +107,30 @@ router.post('/loan/create', wrap(async (req) => {
   return { journey };
 }));
 
-router.post('/loan/status', wrap(async (req) => ({ journey: await svc.pollStatus(ctx(req).fileId) })));
+router.post('/loan/status', wrap(async (req) => ({ journey: await svc.pollStatus((await ctx(req)).fileId) })));
 
 router.post('/loan/details', wrap(async (req) => {
-  const c = ctx(req);
+  const c = await ctx(req);
   const b = req.body as Record<string, unknown>;
   return { journey: await svc.saveLoanDetails(c.fileId, c.clientId, (b.details ?? b) as svc.LoanDetailsInput) };
 }));
 
 router.post('/applicant/add', wrap(async (req) => {
-  const c = ctx(req);
+  const c = await ctx(req);
   const b = req.body as Record<string, unknown>;
   return { journey: await svc.addApplicant(c.fileId, String(b.applicant_type ?? ''), (b.applicant ?? b) as svc.ApplicantInput) };
 }));
 
 router.post('/applicant/aadhaar', wrap(async (req) => {
-  const c = ctx(req);
+  const c = await ctx(req);
   const b = req.body as Record<string, unknown>;
   return { journey: await svc.refreshApplicantAadhaar(c.fileId, String(b.applicant_type ?? '')) };
 }));
 
-router.post('/loan/aadhaar-link', wrap(async (req) => ({ journey: await svc.resendBorrowerAadhaar(ctx(req).fileId) })));
+router.post('/loan/aadhaar-link', wrap(async (req) => ({ journey: await svc.resendBorrowerAadhaar((await ctx(req)).fileId) })));
 
 router.post('/decision/override', requireRole(UserRole.ADMIN, UserRole.CREDIT), wrap(async (req) => {
-  const c = ctx(req);
+  const c = await ctx(req);
   const b = req.body as Record<string, unknown>;
   const decision = String(b.decision ?? '').toLowerCase();
   if (decision !== 'approved' && decision !== 'rejected' && decision !== '') throw new svc.FintreeError('decision must be approved, rejected or empty.', 'LOCAL_VALIDATION_ERROR');
@@ -137,7 +138,7 @@ router.post('/decision/override', requireRole(UserRole.ADMIN, UserRole.CREDIT), 
   return { journey: await svc.overrideDecision(c.fileId, decision as 'approved' | 'rejected' | '', String(user?.email ?? user?.userId ?? 'ops')) };
 }));
 
-router.post('/loan/submit', wrap(async (req) => ({ journey: await svc.submitLoan(ctx(req).fileId) })));
+router.post('/loan/submit', wrap(async (req) => ({ journey: await svc.submitLoan((await ctx(req)).fileId) })));
 
 /** Ops / cron entry points (ADMIN + CREDIT). */
 router.post('/sweep', requireRole(UserRole.ADMIN, UserRole.CREDIT), wrap(async () => ({ sweep: await svc.sweepLoans() })));

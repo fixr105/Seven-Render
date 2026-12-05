@@ -8,7 +8,9 @@ import type { FintreeEnvelope, FintreeTool } from '../fintree.logic.js';
 
 /** In-memory Airtable + scripted toolbox. */
 function makeDeps(script: Partial<Record<FintreeTool, (input: Record<string, unknown>, n: number) => FintreeEnvelope>>, nowIso = '2026-12-05T12:00:00Z') {
-  const tables: Record<string, Array<Record<string, unknown>>> = { Fintree_Loans: [], Fintree_Applicants: [], Fintree_Dealers: [], 'Client KYC': [
+  const tables: Record<string, Array<Record<string, unknown>>> = { Fintree_Loans: [], Fintree_Applicants: [], Fintree_Dealers: [], 'Loan Applications': [
+    { id: 'la1', 'File ID': 'F1', Client: 'CL-1' }, { id: 'la2', 'File ID': 'F2', Client: 'CL-1' }, { id: 'la3', 'File ID': 'F3', Client: 'CL-1' }, { id: 'la5', 'File ID': 'F5', Client: 'CL-1' }, { id: 'la9', 'File ID': 'F9', Client: 'CL-9' },
+  ], 'Client KYC': [
     { id: 'kyc1', 'Client ID': 'CL-1', 'Dealer Name': 'Shree EV', 'GST Number': '27ABCDE1234F1Z5', 'Dealer PAN': 'ABCDE1234F', 'Dealer Contact': '9999999999', 'Dealer Address': 'MG Rd', 'Dealer City': 'Pune', 'Dealer State': 'MH', 'Dealer Pincode': '411001', 'Dealer Bank Name': 'HDFC', 'Dealer Account Number': '1', 'Dealer IFSC Code': 'HDFC0001' },
   ] };
   const calls: Array<{ tool: string; input: Record<string, unknown> }> = [];
@@ -174,5 +176,31 @@ describe('Fintree journey (service, fake toolbox + store)', () => {
     await svc.createLoan({ fileId: 'F5', clientId: 'CL-1', productId: 'B2C_EV', borrower, asset_amount: 150000, processing_fee_percent: 3 }, e5.deps);
     const v = await svc.pollStatus('F5', e5.deps);
     expect(v.route).toBe('bureau_rejected'); expect(v.can_continue).toBe(false); expect(e5.counts['bureau-retry']).toBeUndefined();
+  });
+
+  it('dealer lock: file owned by another dealer is refused before any row exists, and after via seven_client_id', async () => {
+    const { deps, tables } = env;
+    await expect(svc.assertFileOwnedBy('F9', 'CL-1', deps)).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
+    await expect(svc.assertFileOwnedBy('NOPE', 'CL-1', deps)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(svc.assertFileOwnedBy('F1', 'CL-1', deps)).resolves.toBeUndefined();
+    await svc.sendOtp('F1', 'BORROWER', borrower.mobile, 'Asha', borrower.pan_number, deps);
+    await svc.verifyOtp('F1', 'BORROWER', '1234', deps);
+    await svc.createLoan({ fileId: 'F1', clientId: 'CL-1', productId: 'B2C_EV', borrower, asset_amount: 150000, processing_fee_percent: 3 }, deps);
+    expect(tables.Fintree_Loans[0].seven_client_id).toBe('CL-1');
+    await expect(svc.assertFileOwnedBy('F1', 'CL-9', deps)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  });
+
+  it('sweep keeps polling a submitted loan until a decision shows, even after poll_again=false / CHECK_FINAL_STATUS', async () => {
+    const { deps, tables } = env;
+    tables.Fintree_Loans.push({ id: 'recL', file_id: 'F7', lan: 'SFL77', next_step: 'CHECK_FINAL_STATUS', poll_again: false, submitted_at: deps.now().toISOString(), status: 'Login' });
+    let sw = await svc.sweepLoans(deps);
+    expect(sw.polled).toBe(1);
+    tables.Fintree_Loans[0].status = 'Approved';
+    sw = await svc.sweepLoans(deps);
+    expect(sw.polled).toBe(0); // decided → no more polling
+    tables.Fintree_Loans[0].status = 'Login';
+    tables.Fintree_Loans[0].submitted_at = new Date(deps.now().getTime() - 40 * 86_400_000).toISOString();
+    sw = await svc.sweepLoans(deps);
+    expect(sw.polled).toBe(0); // abandoned after 30 days → stop
   });
 });

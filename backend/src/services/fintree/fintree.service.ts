@@ -13,7 +13,7 @@ import { defaultLogger } from '../../utils/logger.js';
 import { airtableGet, airtableWrite, formulaString } from '../airtable/genericWebhooks.js';
 import { callFintreeTool, loadFintreeConfig, type FintreeConfig, type ToolCaller } from './fintreeClient.js';
 import {
-  buildDealerCreateInput, buildLoanCreateInput, cleanMobile, dataObj, dealerUsable, journeyView,
+  awaitingDecision, buildDealerCreateInput, buildLoanCreateInput, cleanMobile, dataObj, dealerUsable, journeyView,
   loanPatchFromCreate, loanPatchFromError, loanPatchFromStatus, normalizeApplicantType, otpStillValid,
   parseGrossCalc, parseProducts, productBelongsToDealer, routeForNextStep, shouldSweep, validateBorrower,
   type ApplicantType, type BorrowerInput, type FintreeEnvelope, type FintreeProduct, type JourneyView,
@@ -86,6 +86,28 @@ export async function resendBorrowerAadhaar(fileId: string, d: Deps = defaultDep
   const ld = dataObj(env);
   await d.write(T_LOANS, { aadhaar_status: String(ld.status ?? 'INITIATED'), kyc_url: String(ld.kyc_url ?? '') }, row.id);
   return view(d, fileId, true);
+}
+
+/* ---------- dealer lock ---------- */
+
+/**
+ * A CLIENT user may only touch files their dealership owns. Checked against the Seven file itself
+ * (Loan Applications.Client) so it holds before any Fintree row exists, and against the Fintree row's
+ * seven_client_id once it does.
+ */
+export async function assertFileOwnedBy(fileId: string, clientId: string, d: Deps = defaultDeps): Promise<void> {
+  const cid = String(clientId ?? '').trim();
+  if (!cid) throw new FintreeError('No dealership on this login.', 'FORBIDDEN', 403);
+  const loan = await loanRow(d, fileId);
+  if (loan?.seven_client_id) {
+    if (String(loan.seven_client_id).trim() !== cid) throw new FintreeError('This file belongs to another dealer.', 'FORBIDDEN', 403);
+    return;
+  }
+  const apps = await d.get('Loan Applications', `{File ID}=${formulaString(fileId)}`, 1);
+  const owner = String(apps[0]?.Client ?? apps[0]?.client_id ?? '').trim();
+  if (!apps[0] || !owner || (owner !== cid && !owner.split(/[,\s]+/).includes(cid))) {
+    throw new FintreeError('This file belongs to another dealer.', 'FORBIDDEN', 403);
+  }
 }
 
 /* ---------- public API ---------- */
@@ -193,6 +215,7 @@ export async function createLoan(input: CreateLoanInput, d: Deps = defaultDeps):
   let rowId = existing?.id;
   const baseFields: Record<string, unknown> = {
     file_id: input.fileId,
+    seven_client_id: input.clientId,
     applicant_name: `${input.borrower.first_name} ${input.borrower.last_name}`.trim(),
     mobile: cleanMobile(input.borrower.mobile),
     asset_amount: gross.disbursal_amount,
@@ -443,7 +466,9 @@ export async function sweepLoans(d: Deps = defaultDeps): Promise<{ polled: numbe
   const cfg = await d.config();
   const now = d.now();
   const rows = (await d.get(T_LOANS, "{lan}!=''", 500)) as Row[];
-  const due = rows.filter((r) => shouldSweep(r, cfg.pollNextSteps, now));
+  const due = rows.filter(
+    (r) => shouldSweep(r, cfg.pollNextSteps, now) || awaitingDecision(r, cfg.approvedStatuses, cfg.rejectedStatuses, now)
+  );
   let polled = 0, still = 0;
   for (let i = 0; i < due.length; i += 50) {
     const chunk = due.slice(i, i + 50);
