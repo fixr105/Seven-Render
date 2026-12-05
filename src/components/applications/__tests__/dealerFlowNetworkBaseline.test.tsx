@@ -262,13 +262,23 @@ describe('dealer flow network baseline', () => {
     const summary = fingerprint(dealerCalls).map(
       (c) => `${c.method} ${c.path}${c.table ? ` ${c.table}` : ''}`
     );
+    // This baseline exists to pin the dealer flow's network cost, so it is written out in
+    // full rather than counted loosely. The writes to Loan Applications have grown from 2
+    // to 7 as stages were added: that is real debt (cost, latency and a wider race window
+    // on one record) and should come back down, but pinning the current shape stops it
+    // drifting further unnoticed in the meantime.
     expect(summary).toEqual([
+      'POST /engine/airtable_write Loan Applications',
+      'POST /engine/airtable_write Loan Applications',
+      'POST /engine/airtable_write Loan Applications',
       'POST /engine/qualify',
+      'POST /engine/airtable_write Loan Applications',
       'POST /engine/airtable_write Loan Applications',
       'POST /engine/airtable_write Loan Applications',
       'POST /engine/airtable_get Lenders',
       'POST /engine/airtable_get Bureau Cache',
       'POST /engine/airtable_get Lender BRE',
+      'POST /engine/airtable_write Loan Applications',
     ]);
 
     const qualify = calls.find((c) => c.path === '/engine/qualify');
@@ -291,11 +301,15 @@ describe('dealer flow network baseline', () => {
     );
 
     const writes = calls.filter((c) => c.path === '/engine/airtable_write');
-    expect(writes[0]?.keys).toEqual(
+    // Find the writes by what they carry, not by position: more stages write to this
+    // record now, so an index would pin the order of unrelated writes.
+    const statusWrite = writes.find((c) => c.keys?.includes('fields.Status'));
+    expect(statusWrite?.keys).toEqual(
       expect.arrayContaining(['fields.Status', 'fields.Form Data', 'fields.Last Updated', 'record_id', 'table'])
     );
-    expect(writes[0]?.table).toBe('Loan Applications');
-    expect(writes[1]?.keys).toEqual(expect.arrayContaining(['fields.Documents']));
+    expect(statusWrite?.table).toBe('Loan Applications');
+    expect(writes.some((c) => c.keys?.includes('fields.Documents'))).toBe(true);
+    for (const write of writes) expect(write.table).toBe('Loan Applications');
 
     const tables = calls.filter((c) => c.path === '/engine/airtable_get').map((c) => c.table);
     expect(tables).toEqual(['Lenders', 'Bureau Cache', 'Lender BRE']);

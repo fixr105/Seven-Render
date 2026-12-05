@@ -26,8 +26,14 @@ describe('LoanCalculator', () => {
       frozen = values;
     });
 
+    const pricing = { roi_pct: 30, pf_pct: 8, rule_id: 1 };
     const { rerender } = render(
-      <LoanCalculator tenureOptions={[12, 18]} frozenValues={frozen} onFrozenValuesChange={onChange} />
+      <LoanCalculator
+        tenureOptions={[12, 18]}
+        frozenValues={frozen}
+        pricing={pricing}
+        onFrozenValuesChange={onChange}
+      />
     );
 
     await user.type(screen.getByTestId('loan-calc-vehicle-price'), '100000');
@@ -45,7 +51,14 @@ describe('LoanCalculator', () => {
     expect(snapshot.loanAmount).toBe(99735);
     expect(snapshot.taxInvoiceValue).toBe(111500);
 
-    rerender(<LoanCalculator tenureOptions={[12, 18]} frozenValues={snapshot} onFrozenValuesChange={onChange} />);
+    rerender(
+      <LoanCalculator
+        tenureOptions={[12, 18]}
+        frozenValues={snapshot}
+        pricing={pricing}
+        onFrozenValuesChange={onChange}
+      />
+    );
 
     expect(screen.getByTestId('loan-form-amount')).toHaveValue(String(snapshot.loanAmount));
     expect(screen.getByTestId('loan-form-tenure')).toHaveValue(String(snapshot.tenureMonths));
@@ -73,7 +86,7 @@ describe('LoanCalculator', () => {
     expect(screen.getByTestId('loan-calc-tax-invoice')).toHaveValue('111500');
   });
 
-  it('shows simplified live preview with EMI and without ROI or PF%', () => {
+  it('shows live preview with EMI and the lender band ROI and PF%, never a disbursal figure', () => {
     render(<LoanCalculator tenureOptions={[12, 18]} frozenValues={null} onFrozenValuesChange={vi.fn()} />);
 
     const stage1 = within(screen.getByTestId('loan-calculator-stage1'));
@@ -82,8 +95,9 @@ describe('LoanCalculator', () => {
     expect(stage1.getByTestId('loan-calc-preview-tenure')).toBeInTheDocument();
     expect(stage1.getByTestId('loan-calc-preview-gps')).toBeInTheDocument();
     expect(stage1.getByTestId('loan-calc-preview-emi')).toBeInTheDocument();
-    expect(stage1.queryByText('Interest Rate')).not.toBeInTheDocument();
-    expect(stage1.queryByText('Processing Fee %')).not.toBeInTheDocument();
+    // ROI and PF% are read from the lender band, so they are shown but dashed until it loads.
+    expect(stage1.getByTestId('loan-calc-preview-rate')).toHaveTextContent('—');
+    expect(stage1.getByTestId('loan-calc-preview-pf-pct')).toHaveTextContent('—');
     expect(stage1.queryByText('Processing Fee ₹')).not.toBeInTheDocument();
     expect(stage1.queryByText('Disbursal Amount')).not.toBeInTheDocument();
   });

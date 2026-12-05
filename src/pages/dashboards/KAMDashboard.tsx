@@ -66,6 +66,7 @@ export const KAMDashboard: React.FC = () => {
           pendingQueries: [],
           ledgerDisputes: [],
           pendingB2cActions: [],
+          pendingVkyc: [],
         });
         setDashboardError(res.error ?? 'Failed to load dashboard');
       }
@@ -76,6 +77,7 @@ export const KAMDashboard: React.FC = () => {
         pendingQueries: [],
         ledgerDisputes: [],
         pendingB2cActions: [],
+        pendingVkyc: [],
       });
       setDashboardError(e?.message ?? 'Failed to load dashboard');
     } finally {

@@ -134,6 +134,11 @@ describe('PostSubmitEngineFlow resume', () => {
     expect(
       await screen.findByText(/must be completed before your loan documents are prepared/i)
     ).toBeInTheDocument();
+    // The form unmounts a tick after the write resolves, so wait for it rather than
+    // asserting on the same tick as the write.
+    await waitFor(() => {
+      expect(screen.queryByLabelText('Account Holder Name')).not.toBeInTheDocument();
+    });
     expect(screen.queryByText(/Preparing your loan documents/i)).not.toBeInTheDocument();
   });
 
@@ -216,10 +221,14 @@ describe('PostSubmitEngineFlow resume', () => {
       expect(engineClient.airtableWrite).toHaveBeenCalled();
     });
     expect(screen.queryByText(/accepted offer is missing/i)).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Account Holder Name')).not.toBeInTheDocument();
     expect(
       await screen.findByText(/must be completed before your loan documents are prepared/i)
     ).toBeInTheDocument();
+    // The form unmounts a tick after the write resolves, so wait for it rather than
+    // asserting on the same tick as the write.
+    await waitFor(() => {
+      expect(screen.queryByLabelText('Account Holder Name')).not.toBeInTheDocument();
+    });
   });
 
   it('opens offers without ranking again', async () => {

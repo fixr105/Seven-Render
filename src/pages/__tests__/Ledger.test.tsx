@@ -123,7 +123,8 @@ describe('Ledger Page - P0 Tests', () => {
 
       // Check that amounts are displayed (may appear in multiple cells)
       expect(screen.getAllByText(/₹10,000/i).length).toBeGreaterThanOrEqual(1);
-      expect(screen.getByText(/₹12,500/i)).toBeInTheDocument();
+      // The page shows the amount in the table and again in the summary strip.
+      expect(screen.getAllByText(/₹12,500/i).length).toBeGreaterThanOrEqual(1);
     });
 
     it('should display running balance correctly', async () => {
