@@ -229,7 +229,10 @@ function monthsBetween(a: Date, b: Date): number {
  */
 export function deriveFromCrif(res: CrifToolResponse, input: SoftpullInput, now: Date = new Date()): CrifDerived {
   const report = crifReport(res);
-  const score = num(res.score);
+  // CRIF returns -1 (or nothing) when there is no score: no-hit / thin file. That is NTC, not a low score.
+  const rawScore = num(res.score);
+  const scoreIsReal = rawScore != null && rawScore >= 300;
+  const score = scoreIsReal ? rawScore : null;
   const scoreType = res.score_type ? String(res.score_type) : null;
 
   const summary = asRecord(report?.['ACCOUNTS-SUMMARY']) ?? {};
@@ -304,7 +307,9 @@ export function deriveFromCrif(res: CrifToolResponse, input: SoftpullInput, now:
 
   const activeAccounts = num(primary['PRIMARY-ACTIVE-NUMBER-OF-ACCOUNTS']);
   const totalAccounts = num(primary['PRIMARY-NUMBER-OF-ACCOUNTS']);
-  const isNtc = Boolean(res.is_ntc) || (score == null && (totalAccounts ?? 0) === 0 && accounts.length === 0);
+  // NTC = vendor says so, or no real score at all. An NTC applicant is routed to the bank-statement
+  // step by the `ntc_bank_statement` rule — never killed by `cibil_score` (which is left unset).
+  const isNtc = Boolean(res.is_ntc) || !scoreIsReal;
 
   const histYears = num(derived['LENGTH-OF-CREDIT-HISTORY-YEAR']);
   const histMonths = num(derived['LENGTH-OF-CREDIT-HISTORY-MONTH']);
@@ -327,7 +332,7 @@ export function deriveFromCrif(res: CrifToolResponse, input: SoftpullInput, now:
     ntc_bank_statement: isNtc ? Boolean(input.hasBankStatement) : undefined,
     bureau_report_present: true,
   };
-  if (score != null) params.cibil_score = score;
+  if (!isNtc && score != null) params.cibil_score = score;
 
   return {
     score, scoreType, isNtc, params,

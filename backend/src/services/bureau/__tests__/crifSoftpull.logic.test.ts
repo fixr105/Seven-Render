@@ -123,13 +123,47 @@ describe('decideSoftpull', () => {
     const rules: LenderBreCheckpoint[] = [...fintreeRules, { userId: 'NBFC-FT', parameter: 'nonexistent_param', rejectionCode: 'X', operator: 'greater_than', threshold: 0, active: true }];
     expect(decideSoftpull(d, rules, ['NBFC-FT']).pass).toBe(true);
   });
-  it('NTC (-1 / is_ntc) is flagged, not auto-rejected on score', () => {
+  const ntcRule: LenderBreCheckpoint = { userId: 'NBFC-FT', lenderName: 'Fintree', parameter: 'ntc_bank_statement', rejectionCode: 'NTC_BANK_STATEMENT_REQUIRED', operator: 'boolean_false', threshold: null, active: true };
+
+  it('NTC with score -1: only NTC_BANK_STATEMENT_REQUIRED fires, never CIBIL_BELOW_680', () => {
     const res = crifOk(-1);
     res.is_ntc = true;
     const d = deriveFromCrif(res, input, NOW);
     expect(d.isNtc).toBe(true);
-    const out = decideSoftpull(d, fintreeRules, ['NBFC-FT']);
+    expect(d.score).toBeNull();
+    expect(d.params.cibil_score).toBeUndefined();
+    const out = decideSoftpull(d, [...fintreeRules, ntcRule], ['NBFC-FT']);
+    expect(out.pass).toBe(false);
+    expect(out.failed.map((f) => f.code)).toEqual(['NTC_BANK_STATEMENT_REQUIRED']);
+  });
+  it('NTC inferred from a missing score even when the vendor forgets is_ntc', () => {
+    const res = crifOk(0);
+    res.is_ntc = false;
+    res.score = null;
+    const d = deriveFromCrif(res, input, NOW);
+    expect(d.isNtc).toBe(true);
+    expect(d.params.cibil_score).toBeUndefined();
+  });
+  it('NTC passes once the bank statement is uploaded (has_bank_statement=true on re-qualify)', () => {
+    const res = crifOk(-1);
+    res.is_ntc = true;
+    const d = deriveFromCrif(res, { ...input, hasBankStatement: true }, NOW);
+    const out = decideSoftpull(d, [...fintreeRules, ntcRule], ['NBFC-FT']);
+    expect(out.pass).toBe(true);
     expect(out.isNtc).toBe(true);
+  });
+  it('NTC cached row is reusable and re-qualify from cache honours has_bank_statement', () => {
+    const res = crifOk(-1);
+    res.is_ntc = true;
+    const d = deriveFromCrif(res, input, NOW);
+    const dec = decideSoftpull(d, [...fintreeRules, ntcRule], ['NBFC-FT']);
+    const row = buildBureauCacheFields(res, input, d, dec, 'appX', NOW);
+    expect(row.is_ntc).toBe(true);
+    expect(cacheRowIsUsable(row)).toBe(true);
+    const back = qualifyResponseFromCacheRow(row, { ...input, hasBankStatement: true }, [...fintreeRules, ntcRule], ['NBFC-FT']);
+    expect(back?.cached).toBe(true);
+    expect(back?.is_ntc).toBe(true);
+    expect(back?.pass).toBe(true);
   });
 });
 
