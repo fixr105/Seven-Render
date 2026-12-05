@@ -8,9 +8,9 @@
  *  - checkpoints are scoped to Config `default_lender` so ENN ENN rules never judge a Fintree file
  */
 
-import fetch from 'node-fetch';
-import { lmsWebhook } from '../airtable/n8nEndpoints.js';
 import { defaultLogger } from '../../utils/logger.js';
+import { lmsWebhook } from '../airtable/n8nEndpoints.js';
+import { airtableGet, airtableWrite, engineBaseId, postJson } from '../airtable/genericWebhooks.js';
 import { CibilChancesService } from '../config/cibilChances.service.js';
 import type { LenderBreCheckpoint } from '../config/lenderBreCheckpoints.logic.js';
 import {
@@ -27,68 +27,13 @@ import {
   type SoftpullInput,
 } from './crifSoftpull.logic.js';
 
+export { airtableGet, airtableWrite, engineBaseId };
+
 export const BUREAU_CACHE_TABLE = 'Bureau Cache';
 export const CONFIG_TABLE = 'Config';
 const CRIF_TOOL_PATH = 'crif_report_v1';
 const CRIF_TIMEOUT_MS = 150_000;
-const AIRTABLE_TIMEOUT_MS = 20_000;
 const DEFAULT_CACHE_DAYS = 30;
-
-export function engineBaseId(): string {
-  return (
-    process.env.AIRTABLE_BASE_ID?.trim() ||
-    process.env.VITE_BASE_ID?.trim() ||
-    'appzbyi8q7pJRl1cd'
-  );
-}
-
-type AirtableGetResponse = { ok?: boolean; records?: Array<Record<string, unknown>>; error?: string };
-type AirtableWriteResponse = { ok?: boolean; id?: string; error?: string };
-
-async function postJson<T>(url: string, body: unknown, timeoutMs: number): Promise<T> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: controller.signal as never,
-    });
-    const text = await res.text();
-    let data: unknown = null;
-    try { data = text ? JSON.parse(text) : null; } catch { data = null; }
-    if (data == null) throw new Error(`Non-JSON response (${res.status}) from ${url.split('/webhook/')[1] ?? url}`);
-    return data as T;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/** Flat or {fields} record → flat. The generic airtable_get returns flat rows. */
-function flat(row: Record<string, unknown>): Record<string, unknown> {
-  const f = row.fields;
-  return f && typeof f === 'object' && !Array.isArray(f) ? { id: row.id, ...(f as Record<string, unknown>) } : row;
-}
-
-export async function airtableGet(table: string, filterFormula: string, max = 50): Promise<Record<string, unknown>[]> {
-  const data = await postJson<AirtableGetResponse>(lmsWebhook('airtable_get'), {
-    base_id: engineBaseId(),
-    table,
-    filter_formula: filterFormula,
-    max,
-  }, AIRTABLE_TIMEOUT_MS);
-  if (data.ok === false) throw new Error(data.error || `airtable_get failed for ${table}`);
-  return Array.isArray(data.records) ? data.records.map(flat) : [];
-}
-
-export async function airtableWrite(table: string, fields: Record<string, unknown>, recordId?: string): Promise<string | undefined> {
-  const body: Record<string, unknown> = { base_id: engineBaseId(), table, fields };
-  if (recordId) body.record_id = recordId;
-  const data = await postJson<AirtableWriteResponse>(lmsWebhook('airtable_write'), body, AIRTABLE_TIMEOUT_MS);
-  if (data.ok === false) throw new Error(data.error || `airtable_write failed for ${table}`);
-  return data.id;
-}
 
 /* ---------- runtime config (never hardcoded) ---------- */
 
