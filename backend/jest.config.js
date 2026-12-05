@@ -24,6 +24,8 @@ export default {
   },
   moduleNameMapper: {
     '^(\\.{1,2}/.*)\\.js$': '$1',
+    // node-fetch is pure ESM; see jest.nodeFetchShim.cjs for why it is swapped out.
+    '^node-fetch$': '<rootDir>/jest.nodeFetchShim.cjs',
   },
   collectCoverageFrom: [
     'src/**/*.ts',

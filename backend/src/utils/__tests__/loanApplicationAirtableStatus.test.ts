@@ -12,9 +12,9 @@ import {
 } from '../loanApplicationAirtableStatus.js';
 
 describe('mapLoanStatusForAirtablePost', () => {
-  it('omits draft (not a valid Airtable option)', () => {
-    expect(mapLoanStatusForAirtablePost('draft')).toBeUndefined();
-    expect(mapLoanStatusForAirtablePost('Draft')).toBeUndefined();
+  it('maps draft to the Draft option', () => {
+    expect(mapLoanStatusForAirtablePost('draft')).toBe('Draft');
+    expect(mapLoanStatusForAirtablePost('Draft')).toBe('Draft');
   });
 
   it('maps internal slugs to Airtable labels', () => {

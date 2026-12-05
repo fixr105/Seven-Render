@@ -223,7 +223,7 @@ describe('n8nClient.postLoanApplication strict write acknowledgement', () => {
     expect(body['File ID']).toBe('SF009');
   });
 
-  it('omits Status from POST body for draft saves (not an Airtable option)', async () => {
+  it('writes Status "Draft" in the POST body for draft saves', async () => {
     mockFetch.mockResolvedValue(responseOf(JSON.stringify({ success: true, id: 'rec-draft' })) as never);
 
     await n8nClient.postLoanApplication({
@@ -234,7 +234,7 @@ describe('n8nClient.postLoanApplication strict write acknowledgement', () => {
 
     const [, init] = mockFetch.mock.calls[0] as [string, RequestInit];
     const body = JSON.parse(init.body as string);
-    expect(body.Status).toBeUndefined();
+    expect(body.Status).toBe('Draft');
   });
 
   it('emits structured n8n_webhook_post_start on stderr before outbound fetch', async () => {
@@ -285,7 +285,7 @@ describe('n8nClient.buildLoanApplicationPayload formData fallbacks', () => {
     expect(payload['Applicant Name']).toBe('Jane Doe');
     expect(payload['Loan Product']).toBe('LP001');
     expect(payload['Requested Loan Amount']).toBe('500000');
-    expect(payload.Status).toBeUndefined();
+    expect(payload.Status).toBe('Draft');
   });
 
   it('promotes _documentsFolderLink from Form Data into Documents column', () => {

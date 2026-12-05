@@ -1,7 +1,7 @@
 /**
  * Maps internal LoanStatus slugs to Airtable Loan Applications Status single-select labels.
  * Airtable options: Qualified, Submitted, Dealer Unresponsive, Under Finance Review,
- * DO Issued, Disbursed, Rejected (no "draft" — omit Status on draft saves).
+ * DO Issued, Disbursed, Rejected, Draft.
  */
 
 import { LoanStatus } from '../config/constants.js';
@@ -14,6 +14,7 @@ const CANONICAL_STATUS_SET = new Set<string>(Object.values(LoanStatus));
 
 /** Valid Airtable Loan Applications Status column values (Seven Dashboard base). */
 export const LOAN_APPLICATION_AIRTABLE_STATUS_LABELS = [
+  'Draft',
   'Qualified',
   'Submitted',
   'Dealer Unresponsive',
@@ -31,7 +32,7 @@ const AIRTABLE_LABEL_SET = new Set<string>(LOAN_APPLICATION_AIRTABLE_STATUS_LABE
 
 const CANONICAL_TO_AIRTABLE_LABEL: Record<LoanStatus, LoanApplicationAirtableStatusLabel | null> =
   {
-    [LoanStatus.DRAFT]: null,
+    [LoanStatus.DRAFT]: 'Draft',
     [LoanStatus.UNDER_KAM_REVIEW]: 'Submitted',
     [LoanStatus.QUERY_WITH_CLIENT]: 'Dealer Unresponsive',
     [LoanStatus.PENDING_CREDIT_REVIEW]: 'Under Finance Review',
@@ -51,6 +52,7 @@ const AIRTABLE_LABEL_TO_CANONICAL: Record<
   LoanApplicationAirtableStatusLabel,
   LoanStatus
 > = {
+  Draft: LoanStatus.DRAFT,
   Qualified: LoanStatus.IN_NEGOTIATION,
   Submitted: LoanStatus.UNDER_KAM_REVIEW,
   'Dealer Unresponsive': LoanStatus.QUERY_WITH_CLIENT,
@@ -67,7 +69,8 @@ function normalizeAirtableLabel(raw: string): string {
 
 /**
  * Returns an Airtable Status label for POST /webhook/loanapplications1, or undefined to omit
- * the field (draft and unknown values that cannot be mapped).
+ * the field (unknown values that cannot be mapped). Draft maps to the "Draft" option so that
+ * draft saves are visible in Airtable instead of landing with an empty Status.
  */
 export function mapLoanStatusForAirtablePost(raw: unknown): string | undefined {
   if (raw == null) return undefined;
@@ -81,7 +84,7 @@ export function mapLoanStatusForAirtablePost(raw: unknown): string | undefined {
 
   try {
     const normalizedKey = normalizeApplicableStatusKey(trimmed);
-    if (!normalizedKey || normalizedKey === LoanStatus.DRAFT) {
+    if (!normalizedKey) {
       return undefined;
     }
     const canonical = normalizedKey as LoanStatus;

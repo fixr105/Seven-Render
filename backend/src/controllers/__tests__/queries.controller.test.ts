@@ -39,6 +39,9 @@ jest.mock('../../services/notifications/notification.service.js', () => ({
 // Mock admin logger
 jest.mock('../../utils/adminLogger.js', () => ({
   logAdminActivity: jest.fn(async () => {}),
+  logApplicationAction: jest.fn(async () => {}),
+  logClientAction: jest.fn(async () => {}),
+  logStatusChange: jest.fn(async () => {}),
 }));
 
 describe('QueriesController - P0 Tests', () => {
@@ -79,6 +82,9 @@ describe('QueriesController - P0 Tests', () => {
       (mockN8nClientInstance.fetchTable as jest.MockedFunction<(tableName: string) => Promise<unknown[]>>).mockImplementation(async (tableName: string) => {
         if (tableName === 'Loan Application') {
           return [application];
+        }
+        if (tableName === 'Clients') {
+          return mockClients;
         }
         if (tableName === 'File Auditing Log') {
           return mockFileAuditingLog;
@@ -143,6 +149,9 @@ describe('QueriesController - P0 Tests', () => {
       (mockN8nClientInstance.fetchTable as jest.MockedFunction<(tableName: string) => Promise<unknown[]>>).mockImplementation(async (tableName: string) => {
         if (tableName === 'Loan Application') {
           return [application];
+        }
+        if (tableName === 'Clients') {
+          return mockClients;
         }
         if (tableName === 'File Auditing Log') {
           return [queryEntry, ...mockFileAuditingLog];
@@ -237,6 +246,9 @@ describe('QueriesController - P0 Tests', () => {
         if (tableName === 'Loan Application') {
           return [application];
         }
+        if (tableName === 'Clients') {
+          return mockClients;
+        }
         if (tableName === 'File Auditing Log') {
           return mockFileAuditingLog;
         }
@@ -269,6 +281,9 @@ describe('QueriesController - P0 Tests', () => {
       };
 
       (mockN8nClientInstance.fetchTable as jest.MockedFunction<(tableName: string) => Promise<unknown[]>>).mockImplementation(async (tableName: string) => {
+        if (tableName === 'Clients') {
+          return mockClients;
+        }
         if (tableName === 'File Auditing Log') {
           return [queryEntry];
         }

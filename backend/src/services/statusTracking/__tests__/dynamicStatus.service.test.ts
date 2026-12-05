@@ -70,7 +70,7 @@ describe('getApplicationProductStatuses', () => {
     const application = { 'Loan Product': [{ id: 'recLP' }] };
     const fromService = await getApplicationProductStatuses(application);
     expect(fromService).toEqual(parseApplicableStatusesForApi(applicableJson));
-    expect(mockFetchTable).toHaveBeenCalledWith('Loan Products', false);
+    expect(mockFetchTable).toHaveBeenCalledWith('Loan Products');
   });
 
   it('extractLoanProductMatchCandidates never emits object stringification garbage', () => {
