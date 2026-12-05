@@ -44,16 +44,24 @@ export const LenderVisibilityModal: React.FC = () => {
     try { already = sessionStorage.getItem(SESSION_KEY) === user.clientId; } catch { already = false; }
     if (already) return;
     let cancelled = false;
-    apiService.fintreeGet<{ visibility: Visibility }>('/dealer/visibility').then((res) => {
-      if (cancelled) return;
-      try { sessionStorage.setItem(SESSION_KEY, user.clientId ?? ''); } catch { /* ignore */ }
-      const v = res.success ? res.data?.visibility : null;
-      if (v && v.applicable && !v.visible_to_all) {
-        setVis(v);
-        setSentAt(v.kam_contacted_at);
-        setOpen(true);
+    // This component sits in MainLayout, so it renders under every page: nothing it does may ever
+    // throw out of the effect, or one bad call blanks the whole app.
+    (async () => {
+      try {
+        if (typeof apiService.fintreeGet !== 'function') return;
+        const res = await apiService.fintreeGet<{ visibility: Visibility }>('/dealer/visibility');
+        if (cancelled) return;
+        try { sessionStorage.setItem(SESSION_KEY, user.clientId ?? ''); } catch { /* ignore */ }
+        const v = res.success ? res.data?.visibility : null;
+        if (v && v.applicable && !v.visible_to_all) {
+          setVis(v);
+          setSentAt(v.kam_contacted_at);
+          setOpen(true);
+        }
+      } catch {
+        /* lender visibility is advisory — never block or break the page */
       }
-    }).catch(() => undefined);
+    })();
     return () => { cancelled = true; };
   }, [user?.role, user?.clientId]);
 
@@ -62,6 +70,7 @@ export const LenderVisibilityModal: React.FC = () => {
   const contactKam = async () => {
     setBusy(true); setError(null);
     try {
+      if (typeof apiService.fintreePost !== 'function') throw new Error('Not available right now.');
       const res = await apiService.fintreePost<{ contact: { sent: boolean; kam_contacted_at: string; already_sent: boolean } }>('/dealer/contact-kam', {});
       if (!res.success || !res.data?.contact) throw new Error(res.error || 'Could not reach your KAM. Please try again.');
       setSentAt(res.data.contact.kam_contacted_at);
