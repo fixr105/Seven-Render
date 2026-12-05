@@ -72,7 +72,7 @@ export const VideoKycCard: React.FC<VideoKycCardProps> = ({
             Join video call
           </a>
           <p className="text-xs text-dealer-text-quiet">Customer with you? Open the call now. Otherwise send them the link:</p>
-          <VkycShareButtons mobile={row.mobile} borrowerName={row.borrower_name} link={row.link} compact />
+          <VkycShareButtons mobile={row.mobile} borrowerName={row.borrower_name} link={row.link} fileId={row.file_id} compact />
           <p className="text-xs text-dealer-text-quiet">Keep this page open — status updates automatically.</p>
         </div>
       ) : null}

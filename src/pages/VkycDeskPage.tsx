@@ -96,6 +96,8 @@ export const VkycDeskPage: React.FC = () => {
     void refresh();
   }, [allowed, refresh]);
 
+  const [autoSent, setAutoSent] = useState<Record<string, 'sent' | 'failed'>>({});
+
   const runUpdate = async (row: VkycRow, fields: Record<string, unknown>) => {
     setBusyId(row.id);
     setRowErrors((prev) => ({ ...prev, [row.id]: '' }));
@@ -118,11 +120,23 @@ export const VkycDeskPage: React.FC = () => {
       setRowErrors((prev) => ({ ...prev, [row.id]: 'Meeting link must start with https://' }));
       return;
     }
-    void runUpdate(row, {
-      link,
-      status: 'Link Sent',
-      link_at: new Date().toISOString(),
-    });
+    void (async () => {
+      await runUpdate(row, {
+        link,
+        status: 'Link Sent',
+        link_at: new Date().toISOString(),
+      });
+      // Text it to the customer from Seven's WhatsApp straight away (tool off → buttons remain as fallback).
+      try {
+        const { apiService } = await import('../services/api');
+        const r = await apiService.sendVkycLink(row.file_id);
+        if (r.success && r.data?.sent) setAutoSent((prev) => ({ ...prev, [row.id]: 'sent' }));
+        else if (!(r.success && r.data?.reason === 'whatsapp_off')) setAutoSent((prev) => ({ ...prev, [row.id]: 'failed' }));
+      } catch {
+        setAutoSent((prev) => ({ ...prev, [row.id]: 'failed' }));
+      }
+      await refresh();
+    })();
   };
 
   const markDone = (row: VkycRow) => {
@@ -265,8 +279,10 @@ export const VkycDeskPage: React.FC = () => {
                           </div>
                           {row.link && row.status === 'Link Sent' ? (
                             <div className="mt-2">
-                              <p className="mb-1 text-xs text-dealer-text-quiet">Send it to the customer ({row.mobile}):</p>
-                              <VkycShareButtons mobile={row.mobile} borrowerName={row.borrower_name} link={row.link} compact />
+                              <p className="mb-1 text-xs text-dealer-text-quiet">
+                                {autoSent[row.id] === 'sent' ? `Texted to ${row.mobile} from Seven's WhatsApp.` : autoSent[row.id] === 'failed' ? `Auto-text to ${row.mobile} failed — send it another way:` : `Send it to the customer (${row.mobile}):`}
+                              </p>
+                              <VkycShareButtons mobile={row.mobile} borrowerName={row.borrower_name} link={row.link} fileId={row.file_id} compact />
                             </div>
                           ) : null}
                           <div className="mt-2 flex gap-2">
