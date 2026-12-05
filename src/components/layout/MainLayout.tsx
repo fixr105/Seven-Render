@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
 import { Footer } from './Footer';
+import { LenderVisibilityModal } from '../dealer-ui/LenderVisibilityModal';
 import { useNotifications } from '../../hooks/useNotifications';
 import type { TranslatedSidebarNavItem } from '../../hooks/useSidebarItems';
 
@@ -77,6 +78,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
 
         {!fullBleed && <Footer />}
       </div>
+      <LenderVisibilityModal />
     </div>
   );
 };

@@ -460,6 +460,106 @@ export async function syncDealers(d: Deps = defaultDeps): Promise<{ updated: num
   return { updated, total: env.data.length };
 }
 
+/* ---------- lender visibility at login ---------- */
+
+export type LenderVisibility = {
+  /** False when Fintree is not armed (no product ids) — nothing to show, fully backward compatible. */
+  applicable: boolean;
+  visible_to_all: boolean;
+  lenders: Array<{ name: string; status: string | null; visible: boolean; reason: string | null }>;
+  kam_contacted_at: string | null;
+  checked_at: string;
+};
+
+const DEALER_RECHECK_MS = 6 * 3_600_000;
+
+/**
+ * Called once per login by the dealer app. Reads (never creates) the dealer's standing at Fintree:
+ *   1. mirrored row with a dealer_id → refresh via dealer-get if older than 6h
+ *   2. no row → look the dealer up in dealer-list by GST (manually onboarded dealers) and mirror it
+ *   3. still nothing → not visible, reason not_registered (KAM registers them)
+ */
+export async function checkDealerVisibility(clientId: string, d: Deps = defaultDeps): Promise<LenderVisibility> {
+  const cfg = await d.config();
+  const now = d.now();
+  const base: LenderVisibility = { applicable: false, visible_to_all: true, lenders: [], kam_contacted_at: null, checked_at: now.toISOString() };
+  if (!cfg.toolsUrl || cfg.productIds.length === 0) return base;
+
+  let row = await dealerRowForClient(d, clientId);
+  const fresh = row?.last_synced && now.getTime() - Date.parse(String(row.last_synced)) < DEALER_RECHECK_MS;
+
+  if (row?.dealer_id && !fresh) {
+    const env = await d.call('dealer-get', { dealer_id: String(row.dealer_id) });
+    if (env.success) {
+      const dd = dataObj(env);
+      await d.write(T_DEALERS, {
+        status: String(dd.status ?? row.status ?? ''),
+        ...(dd.products != null ? { products: JSON.stringify(parseProducts(dd.products)) } : {}),
+        last_synced: now.toISOString(),
+      }, row.id!);
+      row = await dealerRowForClient(d, clientId);
+    }
+  } else if (!row?.dealer_id) {
+    const kyc = (await d.get(T_CLIENT_KYC, `{Client ID}=${formulaString(clientId)}`, 1))[0];
+    const gst = String(kyc?.['GST Number'] ?? '').replace(/\s/g, '').toUpperCase();
+    if (gst) {
+      const env = await d.call('dealer-list', {});
+      const match = env.success && Array.isArray(env.data)
+        ? (env.data as Record<string, unknown>[]).find((x) => String(x.gst_number ?? '').replace(/\s/g, '').toUpperCase() === gst)
+        : undefined;
+      if (match) {
+        const fields: Record<string, unknown> = {
+          seven_client_id: clientId, dealer_id: String(match.dealer_id ?? ''), status: String(match.status ?? ''),
+          business_name: String(match.business_name ?? kyc?.['Dealer Name'] ?? ''), gst_number: gst,
+          products: JSON.stringify(parseProducts(match.products)), last_synced: now.toISOString(),
+        };
+        if (row?.id) await d.write(T_DEALERS, fields, row.id);
+        else { const id = await d.write(T_DEALERS, { ...fields, created_at: now.toISOString() }); if (id) await d.write(T_DEALERS, { partner_reference_id: id }, id); }
+        row = await dealerRowForClient(d, clientId);
+      }
+    }
+  }
+
+  const status = row?.status ? String(row.status) : null;
+  const visible = dealerUsable(row);
+  const reason = !row?.dealer_id ? 'not_registered' : visible ? null : 'pending_approval';
+  return {
+    applicable: true,
+    visible_to_all: visible,
+    lenders: [{ name: 'Fintree', status, visible, reason }],
+    kam_contacted_at: row?.kam_contacted_at ? String(row.kam_contacted_at) : null,
+    checked_at: now.toISOString(),
+  };
+}
+
+export type ContactKamDeps = {
+  /** queryService.createQuery(fileId, clientId, actor, actorRole, message, targetRole, type) */
+  createQuery: (fileId: string, clientId: string, actor: string, message: string) => Promise<string>;
+  /** Latest file of this dealer so the query shows on the KAM's pending list; '' when none. */
+  latestFileId: (clientId: string) => Promise<string>;
+};
+
+/** One click for the dealer: raises a query to their KAM about lender visibility. Rate-limited to one per 24h. */
+export async function contactKamAboutVisibility(clientId: string, actorEmail: string, note: string, k: ContactKamDeps, d: Deps = defaultDeps): Promise<{ sent: boolean; kam_contacted_at: string; already_sent: boolean }> {
+  const now = d.now();
+  const row = await dealerRowForClient(d, clientId);
+  const last = Date.parse(String(row?.kam_contacted_at ?? ''));
+  if (Number.isFinite(last) && now.getTime() - last < 24 * 3_600_000) {
+    return { sent: false, kam_contacted_at: new Date(last).toISOString(), already_sent: true };
+  }
+  const vis = await checkDealerVisibility(clientId, d);
+  const lenderLine = vis.lenders.map((l) => `${l.name}: ${l.status ?? 'not registered'}${l.reason ? ` (${l.reason.replace('_', ' ')})` : ''}`).join('; ');
+  const message = `Dealer visibility request — ${clientId} is not visible to all lenders. ${lenderLine}.${note.trim() ? ` Dealer note: ${note.trim()}` : ''} Please complete lender onboarding.`;
+  const fileId = await k.latestFileId(clientId);
+  await k.createQuery(fileId || `DEALER-${clientId}`, clientId, actorEmail, message);
+
+  const stamp = now.toISOString();
+  if (row?.id) await d.write(T_DEALERS, { kam_contacted_at: stamp }, row.id);
+  else { const id = await d.write(T_DEALERS, { seven_client_id: clientId, kam_contacted_at: stamp, created_at: stamp }); if (id) await d.write(T_DEALERS, { partner_reference_id: id }, id); }
+  defaultLogger.info('fintree.contact_kam', { clientId, fileId: fileId || null });
+  return { sent: true, kam_contacted_at: stamp, already_sent: false };
+}
+
 /* ---------- 15-minute sweep ---------- */
 
 export async function sweepLoans(d: Deps = defaultDeps): Promise<{ polled: number; still_polling: number }> {
