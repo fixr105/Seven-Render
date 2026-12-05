@@ -208,6 +208,14 @@ app.use(handleError);
 //   dailySummaryJob.start();
 // } catch (error: any) { defaultLogger.warn('Failed to start daily summary job', { error: error.message }); }
 
+// Fintree sweeps (15-min loan-status-batch, 12-h dealer-list). No-op until Config fintree_product_ids is set.
+if (!process.env.VERCEL && process.env.FINTREE_JOBS !== 'off') {
+  try {
+    const { startFintreeJobs } = await import('./services/fintree/fintree.jobs.js');
+    startFintreeJobs();
+  } catch (error: any) { defaultLogger.warn('Failed to start Fintree jobs', { error: error.message }); }
+}
+
 // Start HTTP server only for local/long-running hosts (not Vercel serverless).
 if (!process.env.VERCEL) {
   app.listen(PORT, () => {
