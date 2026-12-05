@@ -545,6 +545,7 @@ class ApiService {
         const errorPayload: ApiResponse<T> = {
           success: false,
           error: data.error || `HTTP ${response.status}: ${response.statusText}`,
+          code: typeof data.code === 'string' ? data.code : undefined,
           error_type: typeof data.error_type === 'string' ? data.error_type : undefined,
           errors: Array.isArray(data.errors) ? data.errors : undefined,
           step: typeof data.step === 'string' ? data.step : undefined,
@@ -1650,6 +1651,16 @@ class ApiService {
 
   async bureauProvider(): Promise<ApiResponse<{ ok: boolean; provider: string; cache_days: number }>> {
     return this.request('/bureau/provider', { method: 'GET' });
+  }
+
+  /** Fintree lender journey — backend owns every toolbox call; this only moves JSON. */
+  async fintreePost<T = Record<string, unknown>>(path: string, body: Record<string, unknown>): Promise<ApiResponse<T>> {
+    return this.request(`/fintree${path}`, { method: 'POST', body: JSON.stringify(body) });
+  }
+
+  async fintreeGet<T = Record<string, unknown>>(path: string, query: Record<string, string> = {}): Promise<ApiResponse<T>> {
+    const qs = new URLSearchParams(Object.entries(query).filter(([, v]) => v !== '')).toString();
+    return this.request(`/fintree${path}${qs ? `?${qs}` : ''}`, { method: 'GET' });
   }
 
   async storeGeneratedDoPdf(body: {

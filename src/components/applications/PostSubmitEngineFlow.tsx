@@ -97,6 +97,11 @@ import {
 import { VideoKycCard } from './VideoKycCard';
 import { StampPapersStep } from './StampPapersStep';
 import { EsignStep } from './EsignStep';
+import { FintreeJourneyPanel, type FintreeOffer } from './FintreeJourneyPanel';
+import { fintreeEnabled as checkFintreeEnabled } from '../../lib/fintree/api';
+import { fintreeMetaPatch } from '../../lib/fintree/mapping';
+import type { FintreeJourney } from '../../lib/fintree/types';
+import { useAuth } from '../../auth/AuthContext';
 import type {
   DisplayOffer,
   FilledDocs,
@@ -246,6 +251,8 @@ export const PostSubmitEngineFlow: React.FC<Props> = ({ session }) => {
   const [vkycBusy, setVkycBusy] = useState(false);
   const [vkycError, setVkycError] = useState<string | null>(null);
   const [vkycPollFailures, setVkycPollFailures] = useState(0);
+  const [fintree, setFintree] = useState<{ enabled: boolean; default_tenure_months: number | null } | null>(null);
+  const { user: authUser } = useAuth();
 
   const fileId = session.fileId;
   const startedRef = useRef(false);
@@ -270,6 +277,30 @@ export const PostSubmitEngineFlow: React.FC<Props> = ({ session }) => {
 
   const canonical = useMemo(() => buildCanonical(formData), [formData]);
   const selectedOffer = offers.find((o) => o.id === selectedOfferId) || null;
+  const productIdForLender = String(
+    formData['productId'] || formData['loan.productId'] || formData.loan_product_id || formData.loanProductId || ''
+  ).trim();
+  const clientIdForLender = String(
+    formData['dealer.linkedClientId'] || formData['_meta.clientId'] || authUser?.clientId || ''
+  ).trim();
+
+  // Is this product on the Fintree journey? One cheap call per file; defaults to "no" on any failure.
+  useEffect(() => {
+    if (fintree) return;
+    if (phase !== 'offer' && phase !== 'fintree' && phase !== 'write_approval') return;
+    let cancelled = false;
+    checkFintreeEnabled(productIdForLender).then((r) => {
+      if (!cancelled) setFintree({ enabled: r.enabled, default_tenure_months: r.default_tenure_months });
+    });
+    return () => { cancelled = true; };
+  }, [phase, fintree, productIdForLender]);
+
+  /** Offer for the lender step: the one just accepted, or the one saved on the file (resume). */
+  const lenderOffer: FintreeOffer = useMemo(() => {
+    if (selectedOffer) return { amount: selectedOffer.amount, pf: selectedOffer.pf, roi: selectedOffer.roi, tenure: selectedOffer.tenure };
+    const n = (k: string) => { const v = Number(String(formData[k] ?? '').replace(/,/g, '')); return Number.isFinite(v) ? v : 0; };
+    return { amount: n('loan.amount'), pf: n('loan.processingFee'), roi: n('loan.interestRate'), tenure: n('loan.tenureMonths') };
+  }, [selectedOffer, formData]);
 
   const buildApplicantQualifyPayload = useCallback(
     (extra?: Record<string, unknown>): Record<string, unknown> => ({
@@ -1008,16 +1039,15 @@ export const PostSubmitEngineFlow: React.FC<Props> = ({ session }) => {
         withLoanKeys
       );
 
-      setEnachHolderName(
-        String(withLoanKeys['borrower.customerName'] || canonical.fullName || '')
-      );
-      setEnachBankName('');
-      setEnachAccountNumber('');
-      setEnachConfirmAccount('');
-      setEnachIfsc('');
-      setEnachAccountType('Savings');
-      setEnachTouched(false);
-      setEnachDetails(null);
+      if (fintree?.enabled) {
+        // Fintree product: the lender journey runs before Seven's own docs. Amount/PF lock there.
+        const started = { ...withLoanKeys, '_meta.fintree.started': 'true', '_meta.fintree.decision': 'pending' };
+        await writeFormData({}, started);
+        setPhase('fintree');
+        return;
+      }
+
+      prefillEnachFrom(withLoanKeys);
       setPhase('enach');
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Could not save offer acceptance');
@@ -1026,6 +1056,56 @@ export const PostSubmitEngineFlow: React.FC<Props> = ({ session }) => {
       setBusy(false);
     }
   };
+
+  /** eNACH form state from the file (step 6 of the Fintree journey already filled enach.* keys). */
+  const prefillEnachFrom = useCallback((fd: Record<string, unknown>) => {
+    const s = (k: string) => String(fd[k] ?? '').trim();
+    setEnachHolderName(s('enach.accountHolderName') || s('borrower.customerName') || canonical.fullName || '');
+    setEnachBankName(s('enach.bankName'));
+    setEnachAccountNumber(s('enach.accountNumber'));
+    setEnachConfirmAccount(s('enach.accountNumber'));
+    setEnachIfsc(s('enach.ifscCode'));
+    setEnachAccountType('Savings');
+    setEnachTouched(false);
+    setEnachDetails(null);
+  }, [canonical.fullName]);
+
+  const onFintreeJourney = useCallback((journey: FintreeJourney, patch?: Record<string, string>) => {
+    const next = { ...formDataRef.current, ...(patch ?? {}), ...fintreeMetaPatch(journey) };
+    const fields: Record<string, unknown> = {};
+    if (journey.lan) fields['Lender Decision Remarks'] = `Fintree LAN ${journey.lan} · ${journey.next_step || journey.stage || 'in progress'}`;
+    void writeFormData(fields, next).catch(() => undefined);
+  }, [writeFormData]);
+
+  const onFintreeApproved = useCallback((journey: FintreeJourney) => {
+    const next = { ...formDataRef.current, ...fintreeMetaPatch(journey) };
+    void writeFormData(
+      {
+        'Lender Decision Status': 'Approved',
+        'Lender Decision Date': new Date().toISOString().split('T')[0],
+        'Lender Decision Remarks': `Fintree approved · LAN ${journey.lan ?? ''}`,
+        'Assigned NBFC': 'Fintree',
+      },
+      next
+    ).catch(() => undefined);
+    prefillEnachFrom(next);
+    setPhase('enach');
+  }, [writeFormData, prefillEnachFrom]);
+
+  const onFintreeRejected = useCallback((journey: FintreeJourney, message: string) => {
+    const next = { ...formDataRef.current, ...fintreeMetaPatch(journey), '_meta.fintree.decision': 'rejected' };
+    void writeFormData(
+      {
+        'Lender Decision Status': 'Rejected',
+        'Lender Decision Date': new Date().toISOString().split('T')[0],
+        'Lender Decision Remarks': `Fintree rejected · ${message}`,
+        Status: 'rejected',
+      },
+      next
+    ).catch(() => undefined);
+    setErrorMessage(message);
+    setPhase('rejected');
+  }, [writeFormData]);
 
   const enachErrors = validateEnachForm({
     accountHolderName: enachHolderName,
@@ -1492,6 +1572,31 @@ export const PostSubmitEngineFlow: React.FC<Props> = ({ session }) => {
           primaryDisabled={!selectedOffer || !consent || busy}
           primaryBusy={busy}
         />
+      </Shell>
+    );
+  }
+
+  if (phase === 'fintree') {
+    return (
+      <Shell phase={phase} formData={formData} title="Lender verification">
+        <p className="post-submit-body mb-4 text-sm text-dealer-text-quiet">
+          Step 8 of 12 · Fintree Finance
+        </p>
+        {!clientIdForLender ? (
+          <p className="text-sm text-dealer-error">This file has no dealer linked. Ask your KAM to fix the dealer mapping.</p>
+        ) : (
+          <FintreeJourneyPanel
+            fileId={fileId}
+            clientId={clientIdForLender}
+            productId={productIdForLender}
+            formData={formData}
+            offer={lenderOffer}
+            defaultTenureMonths={fintree?.default_tenure_months ?? null}
+            onJourney={onFintreeJourney}
+            onApproved={onFintreeApproved}
+            onRejected={onFintreeRejected}
+          />
+        )}
       </Shell>
     );
   }

@@ -16,7 +16,7 @@ function makeDeps(script: Partial<Record<FintreeTool, (input: Record<string, unk
   let seq = 0;
   const deps: Deps = {
     now: () => new Date(nowIso),
-    config: async () => ({ toolsUrl: 'http://stub', productIds: ['B2C_EV'], pollNextSteps: ['BORROWER_AADHAAR', 'BUREAU_IN_PROGRESS', 'BUREAU_RETRY', 'FINAL_VALIDATION_IN_PROGRESS'], defaultGpsCharges: 1500, defaultTenureMonths: 24 }),
+    config: async () => ({ toolsUrl: 'http://stub', productIds: ['B2C_EV'], pollNextSteps: ['BORROWER_AADHAAR', 'BUREAU_IN_PROGRESS', 'BUREAU_RETRY', 'FINAL_VALIDATION_IN_PROGRESS'], defaultGpsCharges: 1500, defaultTenureMonths: 24, approvedStatuses: ['APPROVED', 'SANCTIONED'], rejectedStatuses: ['REJECTED'] }),
     call: async (tool, input) => {
       calls.push({ tool, input }); counts[tool] = (counts[tool] ?? 0) + 1;
       const fn = script[tool];
@@ -132,6 +132,14 @@ describe('Fintree journey (service, fake toolbox + store)', () => {
     // sweep picks it up, stores the unseen status raw
     const sw = await svc.sweepLoans(deps);
     expect(sw.polled).toBe(1); expect(tables.Fintree_Loans[0].status).toBe('Disbursed?'); expect(tables.Fintree_Loans[0].next_step).toBe('CHECK_FINAL_STATUS');
+    expect((await svc.getJourney('F1', 'B2C_EV', deps)).decision).toBe('pending');
+
+    // credit approval arrives (sweep sees a status in fintree_approved_statuses) → decision approved
+    tables.Fintree_Loans[0].status = 'Sanctioned';
+    expect((await svc.getJourney('F1', 'B2C_EV', deps)).decision).toBe('approved');
+    // ops override wins both ways
+    expect((await svc.overrideDecision('F1', 'rejected', 'ops@seven', deps)).decision).toBe('rejected');
+    expect((await svc.overrideDecision('F1', '', 'ops@seven', deps)).decision).toBe('approved');
   });
 
   it('loan-create failure persists the error and writes no LAN', async () => {

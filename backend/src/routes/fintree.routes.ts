@@ -126,6 +126,17 @@ router.post('/applicant/aadhaar', wrap(async (req) => {
   return { journey: await svc.refreshApplicantAadhaar(c.fileId, String(b.applicant_type ?? '')) };
 }));
 
+router.post('/loan/aadhaar-link', wrap(async (req) => ({ journey: await svc.resendBorrowerAadhaar(ctx(req).fileId) })));
+
+router.post('/decision/override', requireRole(UserRole.ADMIN, UserRole.CREDIT), wrap(async (req) => {
+  const c = ctx(req);
+  const b = req.body as Record<string, unknown>;
+  const decision = String(b.decision ?? '').toLowerCase();
+  if (decision !== 'approved' && decision !== 'rejected' && decision !== '') throw new svc.FintreeError('decision must be approved, rejected or empty.', 'LOCAL_VALIDATION_ERROR');
+  const user = (req as Request & { user?: { email?: string; userId?: string } }).user;
+  return { journey: await svc.overrideDecision(c.fileId, decision as 'approved' | 'rejected' | '', String(user?.email ?? user?.userId ?? 'ops')) };
+}));
+
 router.post('/loan/submit', wrap(async (req) => ({ journey: await svc.submitLoan(ctx(req).fileId) })));
 
 /** Ops / cron entry points (ADMIN + CREDIT). */

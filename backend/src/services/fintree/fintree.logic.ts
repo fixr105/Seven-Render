@@ -367,8 +367,29 @@ export function maskInput(input: Record<string, unknown>): Record<string, unknow
 
 /* ---------- what the UI gets (never raw PII) ---------- */
 
+export type FintreeDecision = 'approved' | 'rejected' | 'pending';
+
+/**
+ * Credit decision as Seven reads it. Fintree has no webhook and its post-Login status values are
+ * undocumented, so the mapping lives in Config (fintree_approved_statuses / fintree_rejected_statuses)
+ * and ops can override per loan (decision_override column). Nothing here is hard-coded.
+ */
+export function decideFintree(row: Record<string, unknown> | null, approved: string[], rejected: string[]): FintreeDecision {
+  if (!row) return 'pending';
+  const ov = String(row.decision_override ?? '').trim().toLowerCase();
+  if (ov === 'approved' || ov === 'rejected') return ov;
+  if (routeForNextStep(String(row.next_step ?? '')) === 'bureau_rejected') return 'rejected';
+  const vals = [row.status, row.stage, row.next_step].map((v) => String(v ?? '').trim().toUpperCase()).filter(Boolean);
+  if (vals.some((v) => rejected.includes(v))) return 'rejected';
+  if (vals.some((v) => approved.includes(v))) return 'approved';
+  return 'pending';
+}
+
 export type JourneyView = {
   enabled: boolean;
+  /** Seven's read of Fintree's credit decision. Seven docs unlock only on 'approved'. */
+  decision: FintreeDecision;
+  decision_override: string | null;
   file_id: string;
   lan: string | null;
   route: JourneyRoute | 'not_started';
@@ -391,7 +412,7 @@ export type JourneyView = {
   applicants: Array<{ applicant_type: string; name: string; mobile_masked: string; otp_verified: boolean; aadhaar_status: string | null; kyc_url: string | null; saved_to_fintree: boolean }>;
 };
 
-export function journeyView(fileId: string, enabled: boolean, row: Record<string, unknown> | null, applicants: Record<string, unknown>[], now: Date): JourneyView {
+export function journeyView(fileId: string, enabled: boolean, row: Record<string, unknown> | null, applicants: Record<string, unknown>[], now: Date, statuses: { approved: string[]; rejected: string[] } = { approved: [], rejected: [] }): JourneyView {
   const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
   const s = (v: unknown) => (v == null || v === '' ? null : String(v));
   let booking: JourneyView['booking'] = null;
@@ -399,6 +420,8 @@ export function journeyView(fileId: string, enabled: boolean, row: Record<string
   const route: JourneyView['route'] = !row ? 'not_started' : (row.lan ? routeForNextStep(s(row.next_step)) : 'not_started');
   return {
     enabled,
+    decision: decideFintree(row, statuses.approved, statuses.rejected),
+    decision_override: s(row?.decision_override),
     file_id: fileId,
     lan: s(row?.lan),
     route,
