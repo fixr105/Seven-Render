@@ -1580,7 +1580,7 @@ export const PostSubmitEngineFlow: React.FC<Props> = ({ session }) => {
     return (
       <Shell phase={phase} formData={formData} title="Lender verification">
         <p className="post-submit-body mb-4 text-sm text-dealer-text-quiet">
-          Step 8 of 12 · Fintree Finance
+          Step 8 of 12 · Lender verification
         </p>
         {!clientIdForLender ? (
           <p className="text-sm text-dealer-error">This file has no dealer linked. Ask your KAM to fix the dealer mapping.</p>

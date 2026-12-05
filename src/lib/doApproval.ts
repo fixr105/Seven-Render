@@ -1,9 +1,9 @@
 import { isComplianceDone } from './b2cEvCompliance';
 
 export const DO_APPROVAL_CHECKLIST = [
-  'Aadhaar OTP done on Fintree',
-  'PAN OTP done on Fintree',
-  'Credit approval for Fintree',
+  'Aadhaar OTP done with lender',
+  'PAN OTP done with lender',
+  'Credit approval from lender',
   'eNACH done',
   'IoT live',
 ] as const;

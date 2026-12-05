@@ -85,7 +85,7 @@ describe('FintreeJourneyPanel', () => {
     api.fintreeJourney.mockResolvedValue(base({ lan: 'SFL1', route: 'loan_details', bureau_status: 'BUREAU APPROVED', bureau_score: 741 }));
     api.fintreeDealer.mockResolvedValue({ dealer_id: 'SFDLR1', status: 'ACTIVE', usable: false, products: [{ id: 7, e_rickshaw_model: 'M1' }] });
     render(<FintreeJourneyPanel fileId="F1" clientId="CL-1" productId="B2C_EV" formData={{ ...fd, 'enach.accountHolderName': 'Asha', 'enach.bankName': 'HDFC', 'enach.accountNumber': '1', 'enach.ifscCode': 'HDFC0001234' }} offer={{ amount: 1, pf: 0, roi: 30, tenure: 24 }} defaultTenureMonths={null} onJourney={vi.fn()} onApproved={vi.fn()} onRejected={vi.fn()} />);
-    await screen.findByText(/not yet APPROVED/);
+    await screen.findByText(/not yet approved/);
     expect((screen.getByText('Save loan details') as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByDisplayValue('M1') as HTMLInputElement)).toBeTruthy();
   });
